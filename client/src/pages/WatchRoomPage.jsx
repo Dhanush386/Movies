@@ -48,6 +48,7 @@ export function WatchRoomPage() {
     participant,
     iceServers,
     chatMessages,
+    chatSeenByPeer,
     playbackState,
     roomError,
     roomClosedReason,
@@ -58,6 +59,7 @@ export function WatchRoomPage() {
     kickGuest,
     updateSettings,
     sendChatMessage,
+    markChatSeen,
     clearError,
     clearEndNotices,
   } = useWatchParty();
@@ -72,6 +74,7 @@ export function WatchRoomPage() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [streamQuality, setStreamQuality] = useState('hd');
   const lastSeenMessageCountRef = useRef(0);
+  const lastAcknowledgedPeerTsRef = useRef(0);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return undefined;
@@ -164,18 +167,67 @@ export function WatchRoomPage() {
     onlinePeers,
   });
 
-  // Track unread messages when user is not viewing Chat
+  // Track unread messages and send Seen receipts when Chat is visible
   useEffect(() => {
-    const isDesktop = window.innerWidth >= 1024;
     const chatVisible = isDesktop ? desktopTab === 'chat' : mobileTab === 'chat';
 
     if (chatVisible) {
       lastSeenMessageCountRef.current = chatMessages.length;
       setUnreadCount(0);
+
+      if (
+        participant?.id &&
+        typeof document !== 'undefined' &&
+        document.visibilityState === 'visible'
+      ) {
+        let latestPeerTs = 0;
+        for (let i = chatMessages.length - 1; i >= 0; i -= 1) {
+          if (chatMessages[i].senderId !== participant.id) {
+            latestPeerTs = chatMessages[i].timestamp || 0;
+            break;
+          }
+        }
+        if (latestPeerTs > lastAcknowledgedPeerTsRef.current) {
+          lastAcknowledgedPeerTsRef.current = latestPeerTs;
+          markChatSeen(latestPeerTs);
+        }
+      }
     } else if (chatMessages.length > lastSeenMessageCountRef.current) {
       setUnreadCount(chatMessages.length - lastSeenMessageCountRef.current);
     }
-  }, [chatMessages.length, desktopTab, mobileTab]);
+  }, [
+    chatMessages,
+    desktopTab,
+    isDesktop,
+    markChatSeen,
+    mobileTab,
+    participant?.id,
+  ]);
+
+  // Mark messages seen when returning to tab while Chat is open
+  useEffect(() => {
+    const onVisibilityForSeen = () => {
+      const chatVisible = isDesktop ? desktopTab === 'chat' : mobileTab === 'chat';
+      if (
+        document.visibilityState === 'visible' &&
+        chatVisible &&
+        participant?.id
+      ) {
+        for (let i = chatMessages.length - 1; i >= 0; i -= 1) {
+          if (chatMessages[i].senderId !== participant.id) {
+            const ts = chatMessages[i].timestamp || 0;
+            if (ts > lastAcknowledgedPeerTsRef.current) {
+              lastAcknowledgedPeerTsRef.current = ts;
+              markChatSeen(ts);
+            }
+            break;
+          }
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityForSeen);
+    return () => document.removeEventListener('visibilitychange', onVisibilityForSeen);
+  }, [chatMessages, desktopTab, isDesktop, markChatSeen, mobileTab, participant?.id]);
 
   // Re-sync playback when returning from mobile background tab / screen lock
   useEffect(() => {
@@ -471,6 +523,7 @@ export function WatchRoomPage() {
                   <ChatPanel
                     messages={chatMessages}
                     currentParticipantId={participant.id}
+                    chatSeenByPeer={chatSeenByPeer}
                     onSendMessage={sendChatMessage}
                   />
                 ) : (
@@ -494,6 +547,7 @@ export function WatchRoomPage() {
               <ChatPanel
                 messages={chatMessages}
                 currentParticipantId={participant.id}
+                chatSeenByPeer={chatSeenByPeer}
                 onSendMessage={sendChatMessage}
               />
             )}

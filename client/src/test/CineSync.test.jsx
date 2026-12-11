@@ -20,6 +20,7 @@ const mockWatchPartyState = {
   participant: null,
   iceServers: [],
   chatMessages: [],
+  chatSeenByPeer: {},
   playbackState: null,
   roomError: null,
   roomClosedReason: null,
@@ -32,6 +33,7 @@ const mockWatchPartyState = {
   kickGuest: vi.fn(),
   updateSettings: vi.fn(),
   sendChatMessage: vi.fn(),
+  markChatSeen: vi.fn(),
   clearError: vi.fn(),
   clearEndNotices: vi.fn(),
 };
@@ -164,9 +166,9 @@ describe('CineSync Frontend Component Tests', () => {
     expect(screen.getByLabelText(/Seek movie timeline/i)).toBeInTheDocument();
   });
 
-  it('renders ChatPanel empty state and sends messages', async () => {
+  it('renders ChatPanel empty state, sends messages, and displays Seen status', async () => {
     const onSendMessage = vi.fn().mockResolvedValue({ ok: true });
-    render(
+    const { rerender } = render(
       <ChatPanel
         messages={[]}
         currentParticipantId="p1"
@@ -182,6 +184,25 @@ describe('CineSync Frontend Component Tests', () => {
     await waitFor(() => {
       expect(onSendMessage).toHaveBeenCalledWith('Ready for movie night!');
     });
+
+    rerender(
+      <ChatPanel
+        messages={[
+          {
+            id: 'm1',
+            senderId: 'p1',
+            senderName: 'Alex',
+            senderRole: ROLES.HOST,
+            text: 'Ready for movie night!',
+            timestamp: 1000,
+          },
+        ]}
+        currentParticipantId="p1"
+        chatSeenByPeer={{ p2: { seenByName: 'Sam', lastSeenTimestamp: 1000 } }}
+        onSendMessage={onSendMessage}
+      />
+    );
+    expect(screen.getByText('Seen')).toBeInTheDocument();
   });
 
   it('renders VoiceCallPanel controls and permission error state', () => {

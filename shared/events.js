@@ -36,6 +36,7 @@ export const SOCKET_EVENTS = {
   CHAT_SEND: 'chat:send',
   CHAT_RECEIVE: 'chat:receive',
   CHAT_HISTORY: 'chat:history',
+  CHAT_SEEN: 'chat:seen',
 
   // Voice calling WebRTC signaling
   VOICE_OFFER: 'voice:offer',

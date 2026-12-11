@@ -33,4 +33,18 @@ export function registerChatHandlers(io, socket, roomManager, rateLimiter) {
     io.to(result.roomCode).emit(SOCKET_EVENTS.CHAT_RECEIVE, result.message);
     if (typeof ack === 'function') ack({ ok: true, message: result.message });
   });
+
+  socket.on(SOCKET_EVENTS.CHAT_SEEN, (payload = {}) => {
+    const ctx = roomManager.getParticipantContext(socket.id);
+    if (!ctx) return;
+
+    const ts = Number(payload?.lastSeenTimestamp);
+    if (!Number.isFinite(ts) || ts <= 0) return;
+
+    socket.to(ctx.room.code).emit(SOCKET_EVENTS.CHAT_SEEN, {
+      seenById: ctx.participant.id,
+      seenByName: ctx.participant.displayName,
+      lastSeenTimestamp: ts,
+    });
+  });
 }

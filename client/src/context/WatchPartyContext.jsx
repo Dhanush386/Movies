@@ -37,6 +37,7 @@ export function WatchPartyProvider({ children }) {
   const [participant, setParticipant] = useState(null);
   const [iceServers, setIceServers] = useState([]);
   const [chatMessages, setChatMessages] = useState([]);
+  const [chatSeenByPeer, setChatSeenByPeer] = useState({});
   const [playbackState, setPlaybackState] = useState(null);
   const [roomError, setRoomError] = useState(null);
   const [roomClosedReason, setRoomClosedReason] = useState(null);
@@ -134,6 +135,23 @@ export function WatchPartyProvider({ children }) {
       });
     };
 
+    const handleChatSeen = ({ seenById, seenByName, lastSeenTimestamp }) => {
+      if (!seenById || !lastSeenTimestamp) return;
+      setChatSeenByPeer((prev) => {
+        const current = prev[seenById];
+        if (current && current.lastSeenTimestamp >= lastSeenTimestamp) {
+          return prev;
+        }
+        return {
+          ...prev,
+          [seenById]: {
+            seenByName: seenByName || 'Friend',
+            lastSeenTimestamp,
+          },
+        };
+      });
+    };
+
     const handlePlaybackState = (state) => {
       setPlaybackState(state);
     };
@@ -165,6 +183,7 @@ export function WatchPartyProvider({ children }) {
     socket.on(SOCKET_EVENTS.ROOM_PARTICIPANT_LEFT, handleParticipantLeft);
     socket.on(SOCKET_EVENTS.ROOM_SETTINGS_UPDATED, handleSettingsUpdated);
     socket.on(SOCKET_EVENTS.CHAT_RECEIVE, handleChatReceive);
+    socket.on(SOCKET_EVENTS.CHAT_SEEN, handleChatSeen);
     socket.on(SOCKET_EVENTS.PLAYBACK_STATE, handlePlaybackState);
     socket.on(SOCKET_EVENTS.PLAYBACK_SYNC, handlePlaybackState);
     socket.on(SOCKET_EVENTS.ROOM_CLOSED, handleRoomClosed);
@@ -183,6 +202,7 @@ export function WatchPartyProvider({ children }) {
       socket.off(SOCKET_EVENTS.ROOM_PARTICIPANT_LEFT, handleParticipantLeft);
       socket.off(SOCKET_EVENTS.ROOM_SETTINGS_UPDATED, handleSettingsUpdated);
       socket.off(SOCKET_EVENTS.CHAT_RECEIVE, handleChatReceive);
+      socket.off(SOCKET_EVENTS.CHAT_SEEN, handleChatSeen);
       socket.off(SOCKET_EVENTS.PLAYBACK_STATE, handlePlaybackState);
       socket.off(SOCKET_EVENTS.PLAYBACK_SYNC, handlePlaybackState);
       socket.off(SOCKET_EVENTS.ROOM_CLOSED, handleRoomClosed);
@@ -208,6 +228,7 @@ export function WatchPartyProvider({ children }) {
     setParticipant(res.participant);
     setIceServers(res.iceServers || []);
     setChatMessages(res.room.chatHistory || []);
+    setChatSeenByPeer({});
     setPlaybackState(res.room.playback || null);
     return res;
   }, []);
@@ -232,6 +253,7 @@ export function WatchPartyProvider({ children }) {
     setParticipant(res.participant);
     setIceServers(res.iceServers || []);
     setChatMessages(res.room.chatHistory || []);
+    setChatSeenByPeer({});
     setPlaybackState(res.room.playback || null);
     return res;
   }, []);
@@ -294,6 +316,18 @@ export function WatchPartyProvider({ children }) {
     return emitWithAck(SOCKET_EVENTS.CHAT_SEND, { text });
   }, []);
 
+  const markChatSeen = useCallback(
+    (lastSeenTimestamp) => {
+      if (!participant || !lastSeenTimestamp) return;
+      getSocket().emit(SOCKET_EVENTS.CHAT_SEEN, {
+        seenById: participant.id,
+        seenByName: participant.displayName,
+        lastSeenTimestamp,
+      });
+    },
+    [participant]
+  );
+
   const clearError = useCallback(() => setRoomError(null), []);
   const clearEndNotices = useCallback(() => {
     setRoomClosedReason(null);
@@ -309,6 +343,7 @@ export function WatchPartyProvider({ children }) {
         participant,
         iceServers,
         chatMessages,
+        chatSeenByPeer,
         playbackState,
         roomError,
         roomClosedReason,
@@ -321,6 +356,7 @@ export function WatchPartyProvider({ children }) {
         kickGuest,
         updateSettings,
         sendChatMessage,
+        markChatSeen,
         clearError,
         clearEndNotices,
       }}

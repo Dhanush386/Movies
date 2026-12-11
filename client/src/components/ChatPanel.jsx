@@ -1,9 +1,14 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { MessageSquare, Send } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, CheckCheck, MessageSquare, Send } from 'lucide-react';
 import { ROOM_CONSTRAINTS, ROLES } from '@shared/events';
 import { formatChatTime } from '../utils/formatters';
 
-export function ChatPanel({ messages, currentParticipantId, onSendMessage }) {
+export function ChatPanel({
+  messages,
+  currentParticipantId,
+  chatSeenByPeer = {},
+  onSendMessage,
+}) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
@@ -12,6 +17,26 @@ export function ChatPanel({ messages, currentParticipantId, onSendMessage }) {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length]);
+
+  const lastSelfMessage = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      if (messages[i].senderId === currentParticipantId) {
+        return messages[i];
+      }
+    }
+    return null;
+  }, [currentParticipantId, messages]);
+
+  const seenNames = useMemo(() => {
+    if (!lastSelfMessage) return [];
+    return Object.entries(chatSeenByPeer)
+      .filter(
+        ([peerId, info]) =>
+          peerId !== currentParticipantId &&
+          info?.lastSeenTimestamp >= lastSelfMessage.timestamp
+      )
+      .map(([, info]) => info.seenByName || 'Friend');
+  }, [chatSeenByPeer, currentParticipantId, lastSelfMessage]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -46,6 +71,7 @@ export function ChatPanel({ messages, currentParticipantId, onSendMessage }) {
         ) : (
           messages.map((msg) => {
             const isSelf = msg.senderId === currentParticipantId;
+            const isLastSelf = lastSelfMessage?.id === msg.id;
             return (
               <div
                 key={msg.id}
@@ -71,6 +97,25 @@ export function ChatPanel({ messages, currentParticipantId, onSendMessage }) {
                 >
                   {msg.text}
                 </div>
+                {isLastSelf && (
+                  <div className="mt-1 flex items-center gap-1 text-[10px] text-zinc-400">
+                    {seenNames.length > 0 ? (
+                      <>
+                        <CheckCheck className="h-3 w-3 text-violet-400" />
+                        <span className="text-violet-300">
+                          {seenNames.length === 1
+                            ? 'Seen'
+                            : `Seen by ${seenNames.join(', ')}`}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <Check className="h-3 w-3 text-zinc-500" />
+                        <span>Sent</span>
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })

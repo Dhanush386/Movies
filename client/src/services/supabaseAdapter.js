@@ -30,6 +30,7 @@ const BROADCAST_EVENTS = [
   SOCKET_EVENTS.PLAYBACK_STATE,
   SOCKET_EVENTS.PLAYBACK_SYNC,
   SOCKET_EVENTS.CHAT_RECEIVE,
+  SOCKET_EVENTS.CHAT_SEEN,
   SOCKET_EVENTS.WEBRTC_OFFER,
   SOCKET_EVENTS.WEBRTC_ANSWER,
   SOCKET_EVENTS.WEBRTC_ICE_CANDIDATE,
@@ -211,7 +212,8 @@ export class SupabaseRealtimeAdapter {
         event === SOCKET_EVENTS.WEBRTC_REQUEST_OFFER ||
         event === SOCKET_EVENTS.VOICE_OFFER ||
         event === SOCKET_EVENTS.VOICE_ANSWER ||
-        event === SOCKET_EVENTS.VOICE_ICE_CANDIDATE
+        event === SOCKET_EVENTS.VOICE_ICE_CANDIDATE ||
+        event === SOCKET_EVENTS.CHAT_SEEN
       ) {
         if (this.channel) {
           await this.channel.send({
