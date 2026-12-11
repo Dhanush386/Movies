@@ -9,6 +9,50 @@ const QUALITY_BITRATE_MAP = {
   fullhd: 9_000_000,   // ~9.0 Mbps (1080p Full HD)
 };
 
+function boostVideoSdpBitrate(sdp, qualityKey) {
+  if (!sdp || qualityKey === 'saver') return sdp;
+  const maxBitrate = QUALITY_BITRATE_MAP[qualityKey];
+  const maxKbps = maxBitrate ? Math.round(maxBitrate / 1000) : 10000;
+  const startKbps = Math.min(Math.round(maxKbps * 0.6), 4000);
+  const minKbps = qualityKey === 'balanced' ? 1000 : 1800;
+
+  const lines = sdp.split('\r\n');
+  const out = [];
+  let inVideo = false;
+  let addedBandwidth = false;
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (line.startsWith('m=video ')) {
+      inVideo = true;
+      addedBandwidth = false;
+      out.push(line);
+      continue;
+    }
+    if (line.startsWith('m=') && !line.startsWith('m=video ')) {
+      inVideo = false;
+    }
+
+    if (inVideo && !addedBandwidth && line.startsWith('c=')) {
+      out.push(line);
+      out.push(`b=AS:${maxKbps}`);
+      addedBandwidth = true;
+      continue;
+    }
+
+    if (inVideo && line.startsWith('a=fmtp:') && !line.includes('x-google-start-bitrate')) {
+      out.push(
+        `${line};x-google-min-bitrate=${minKbps};x-google-start-bitrate=${startKbps};x-google-max-bitrate=${maxKbps}`
+      );
+      continue;
+    }
+
+    out.push(line);
+  }
+
+  return out.join('\r\n');
+}
+
 function preferHighQualityVideoCodecs(pc) {
   try {
     if (
@@ -103,6 +147,7 @@ export function useWebRtcStream({
   const [streamError, setStreamError] = useState('');
   const [hasRemoteStream, setHasRemoteStream] = useState(false);
   const [remoteHasAudio, setRemoteHasAudio] = useState(false);
+  const [streamStats, setStreamStats] = useState(null); // { width, height, kbps, route }
 
   // peerId -> { pc, pendingIce: [], makingOffer: false, reconnectTimer: null, status }
   const peersRef = useRef(new Map());
@@ -327,7 +372,12 @@ export function useWebRtcStream({
           offerToReceiveAudio: false,
           offerToReceiveVideo: false,
         });
-        await entry.pc.setLocalDescription(offer);
+        const boostedSdp = boostVideoSdpBitrate(offer.sdp, streamQuality);
+        try {
+          await entry.pc.setLocalDescription({ type: offer.type, sdp: boostedSdp });
+        } catch {
+          await entry.pc.setLocalDescription(offer);
+        }
 
         socket.emit(SOCKET_EVENTS.WEBRTC_OFFER, {
           targetParticipantId: guestId,
@@ -571,6 +621,68 @@ export function useWebRtcStream({
     };
   }, [closeAllPeers]);
 
+  // Periodically sample WebRTC stats (resolution, kbps, Direct P2P vs TURN Relay)
+  useEffect(() => {
+    let lastBytes = 0;
+    let lastTs = 0;
+
+    const timer = setInterval(async () => {
+      const firstEntry = Array.from(peersRef.current.values())[0];
+      if (!firstEntry?.pc || firstEntry.pc.connectionState !== 'connected') {
+        return;
+      }
+      try {
+        const report = await firstEntry.pc.getStats();
+        let bytes = 0;
+        let ts = 0;
+        let width = 0;
+        let height = 0;
+        let route = '';
+        let activePairId = null;
+
+        report.forEach((stat) => {
+          if (stat.type === 'transport' && stat.selectedCandidatePairId) {
+            activePairId = stat.selectedCandidatePairId;
+          }
+          if (
+            (role === ROLES.HOST && stat.type === 'outbound-rtp' && stat.kind === 'video') ||
+            (role === ROLES.GUEST && stat.type === 'inbound-rtp' && stat.kind === 'video')
+          ) {
+            bytes = role === ROLES.HOST ? stat.bytesSent || 0 : stat.bytesReceived || 0;
+            ts = stat.timestamp || Date.now();
+            if (stat.frameWidth) width = stat.frameWidth;
+            if (stat.frameHeight) height = stat.frameHeight;
+          }
+        });
+
+        if (activePairId) {
+          const pair = report.get(activePairId);
+          if (pair) {
+            const localCand = report.get(pair.localCandidateId);
+            const remoteCand = report.get(pair.remoteCandidateId);
+            const isRelay =
+              localCand?.candidateType === 'relay' ||
+              remoteCand?.candidateType === 'relay';
+            route = isRelay ? 'TURN Relay' : 'Direct P2P';
+          }
+        }
+
+        let kbps = null;
+        if (lastTs > 0 && ts > lastTs && bytes >= lastBytes) {
+          kbps = Math.round(((bytes - lastBytes) * 8) / (ts - lastTs));
+        }
+        lastBytes = bytes;
+        lastTs = ts;
+
+        setStreamStats({ width, height, kbps, route });
+      } catch {
+        // Ignore getStats errors during teardown
+      }
+    }, 2500);
+
+    return () => clearInterval(timer);
+  }, [role]);
+
   const retryStream = useCallback(() => {
     if (role === ROLES.HOST) {
       for (const peer of onlinePeers) {
@@ -588,6 +700,7 @@ export function useWebRtcStream({
     streamError,
     hasRemoteStream,
     remoteHasAudio,
+    streamStats,
     retryStream,
   };
 }

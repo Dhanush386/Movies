@@ -39,6 +39,7 @@ export function VideoPlayer({
   hasRemoteStream,
   streamStatus,
   streamError,
+  streamStats = null,
   onRetryStream,
   playback,
   duration,
@@ -282,7 +283,15 @@ export function VideoPlayer({
           >
             <span className="h-1.5 w-1.5 rounded-full bg-current" />
             {badge.label}
-            {!isHost && videoRes ? ` • ${videoRes}` : ''}
+            {streamStats?.height
+              ? ` • ${streamStats.height}p`
+              : !isHost && videoRes
+              ? ` • ${videoRes}`
+              : ''}
+            {streamStats?.kbps !== null && streamStats?.kbps !== undefined
+              ? ` • ${(streamStats.kbps / 1000).toFixed(1)} Mbps`
+              : ''}
+            {streamStats?.route ? ` (${streamStats.route})` : ''}
           </span>
           {playback.lastActorBanner && (
             <span className="rounded-full bg-black/70 px-2.5 py-1 text-[11px] text-zinc-200 backdrop-blur-md">

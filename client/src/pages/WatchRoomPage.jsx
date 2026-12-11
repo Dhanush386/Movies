@@ -391,6 +391,7 @@ export function WatchRoomPage() {
             hasRemoteStream={stream.hasRemoteStream}
             streamStatus={stream.streamStatus}
             streamError={stream.streamError}
+            streamStats={stream.streamStats}
             onRetryStream={stream.retryStream}
             playback={playback}
             duration={activeMovieDuration}
