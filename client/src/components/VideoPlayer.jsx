@@ -1,0 +1,477 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  Loader2,
+  Maximize,
+  Minimize,
+  Pause,
+  Play,
+  RefreshCw,
+  RotateCcw,
+  RotateCw,
+  Volume2,
+  VolumeX,
+  WifiOff,
+} from 'lucide-react';
+import { ROLES, STREAM_STATUS } from '@shared/events';
+import { formatDuration } from '../utils/formatters';
+
+const STATUS_BADGE_MAP = {
+  [STREAM_STATUS.IDLE]: { label: 'No movie loaded', color: 'bg-zinc-700/70 text-zinc-200' },
+  [STREAM_STATUS.LOADING]: { label: 'Loading movie...', color: 'bg-violet-500/20 text-violet-300' },
+  [STREAM_STATUS.WAITING_FOR_GUEST]: { label: 'Waiting for friend', color: 'bg-amber-500/20 text-amber-300' },
+  [STREAM_STATUS.WAITING_FOR_HOST]: { label: 'Waiting for host', color: 'bg-amber-500/20 text-amber-300' },
+  [STREAM_STATUS.CONNECTING]: { label: 'Connecting stream...', color: 'bg-violet-500/20 text-violet-300' },
+  [STREAM_STATUS.STREAMING]: { label: 'Live WebRTC Stream', color: 'bg-emerald-500/20 text-emerald-300' },
+  [STREAM_STATUS.BUFFERING]: { label: 'Buffering...', color: 'bg-amber-500/20 text-amber-300' },
+  [STREAM_STATUS.RECONNECTING]: { label: 'Reconnecting...', color: 'bg-amber-500/20 text-amber-300' },
+  [STREAM_STATUS.FAILED]: { label: 'Connection failed', color: 'bg-red-500/20 text-red-300' },
+};
+
+export function VideoPlayer({
+  role,
+  movieTitle,
+  objectUrl,
+  hostVideoRef,
+  guestVideoRef,
+  mediaHandlers,
+  hasRemoteStream,
+  streamStatus,
+  streamError,
+  onRetryStream,
+  playback,
+  duration,
+  canControl,
+}) {
+  const containerRef = useRef(null);
+  const [volume, setVolume] = useState(1);
+  const [muted, setMuted] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [guestStarted, setGuestStarted] = useState(false);
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
+  const [buffering, setBuffering] = useState(false);
+
+  const isHost = role === ROLES.HOST;
+  const activeVideoRef = isHost ? hostVideoRef : guestVideoRef;
+
+  useEffect(() => {
+    const handleFsChange = () => {
+      const fsEl =
+        document.fullscreenElement || document.webkitFullscreenElement || null;
+      setIsFullscreen(Boolean(fsEl));
+    };
+    document.addEventListener('fullscreenchange', handleFsChange);
+    document.addEventListener('webkitfullscreenchange', handleFsChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFsChange);
+      document.removeEventListener('webkitfullscreenchange', handleFsChange);
+    };
+  }, []);
+
+  // Reset guest start button if stream goes away
+  useEffect(() => {
+    if (!hasRemoteStream) {
+      setGuestStarted(false);
+      setAutoplayBlocked(false);
+    }
+  }, [hasRemoteStream]);
+
+  const applyVolume = (nextVol, nextMuted) => {
+    const video = activeVideoRef.current;
+    if (!video) return;
+
+    if (isHost) {
+      // Keep video.muted = false on host so captureStream() continues capturing movie audio!
+      video.muted = false;
+      video.volume = nextMuted ? 0 : nextVol;
+    } else {
+      video.muted = nextMuted;
+      video.volume = nextVol;
+    }
+  };
+
+  const handleVolumeChange = (e) => {
+    const next = Number.parseFloat(e.target.value);
+    setVolume(next);
+    const nextMuted = next === 0;
+    setMuted(nextMuted);
+    applyVolume(next, nextMuted);
+  };
+
+  const toggleMute = () => {
+    const nextMuted = !muted;
+    setMuted(nextMuted);
+    applyVolume(volume || 1, nextMuted);
+  };
+
+  const handleGuestStartWatching = async () => {
+    const video = guestVideoRef.current;
+    if (!video) {
+      setGuestStarted(true);
+      return;
+    }
+
+    try {
+      video.muted = false;
+      video.volume = volume || 1;
+      setMuted(false);
+      await video.play();
+      setGuestStarted(true);
+      setAutoplayBlocked(false);
+      playback.requestSync();
+    } catch {
+      // Fallback: play muted if browser strictly blocks unmuted audio, then show tap-to-unmute
+      try {
+        video.muted = true;
+        await video.play();
+        setGuestStarted(true);
+        setMuted(true);
+        setAutoplayBlocked(true);
+      } catch {
+        setAutoplayBlocked(true);
+      }
+    }
+  };
+
+  const handleFullscreenToggle = async () => {
+    const container = containerRef.current;
+    const video = activeVideoRef.current;
+
+    try {
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
+        if (document.exitFullscreen) await document.exitFullscreen();
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        return;
+      }
+
+      if (container?.requestFullscreen) {
+        await container.requestFullscreen();
+        if (screen.orientation?.lock) {
+          screen.orientation.lock('landscape').catch(() => {});
+        }
+      } else if (container?.webkitRequestFullscreen) {
+        container.webkitRequestFullscreen();
+      } else if (video?.webkitEnterFullscreen) {
+        // iOS Safari native fullscreen fallback on video element
+        video.webkitEnterFullscreen();
+      }
+    } catch {
+      if (video?.webkitEnterFullscreen) {
+        try {
+          video.webkitEnterFullscreen();
+        } catch {
+          // Ignore
+        }
+      }
+    }
+  };
+
+  const badge = STATUS_BADGE_MAP[streamStatus] || STATUS_BADGE_MAP[STREAM_STATUS.IDLE];
+  const progressPct =
+    duration > 0 ? Math.min(100, Math.max(0, (playback.displayTime / duration) * 100)) : 0;
+
+  return (
+    <div
+      ref={containerRef}
+      className="flex flex-col overflow-hidden rounded-2xl border border-cinema-border bg-black shadow-cinema"
+    >
+      {/* Video Viewport */}
+      <div className="relative aspect-video w-full bg-black flex items-center justify-center overflow-hidden">
+        {isHost ? (
+          <video
+            ref={hostVideoRef}
+            src={objectUrl || undefined}
+            playsInline
+            preload="auto"
+            onLoadedMetadata={mediaHandlers.onLoadedMetadata}
+            onLoadedData={mediaHandlers.onLoadedData}
+            onCanPlay={mediaHandlers.onCanPlay}
+            onError={mediaHandlers.onError}
+            onWaiting={() => setBuffering(true)}
+            onPlaying={() => setBuffering(false)}
+            onPlay={playback.onHostNativePlay}
+            onPause={playback.onHostNativePause}
+            className="h-full w-full object-contain"
+          />
+        ) : (
+          <video
+            ref={guestVideoRef}
+            autoPlay
+            playsInline
+            muted={!guestStarted || muted}
+            onWaiting={() => setBuffering(true)}
+            onPlaying={() => {
+              setBuffering(false);
+              setAutoplayBlocked(false);
+            }}
+            className="h-full w-full object-contain"
+          />
+        )}
+
+        {/* Top-left Stream Status Badge */}
+        <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-2">
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium backdrop-blur-md ${badge.color}`}
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-current" />
+            {badge.label}
+          </span>
+          {playback.lastActorBanner && (
+            <span className="rounded-full bg-black/70 px-2.5 py-1 text-[11px] text-zinc-200 backdrop-blur-md">
+              {playback.lastActorBanner}
+            </span>
+          )}
+        </div>
+
+        {/* Empty / Waiting Overlay */}
+        {isHost && !objectUrl && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center bg-cinema-surface/80 p-6 text-center">
+            <p className="text-base font-semibold text-white sm:text-lg">
+              Choose a movie below to begin
+            </p>
+            <p className="mt-1 max-w-sm text-xs sm:text-sm text-zinc-400">
+              Select an MP4 or WebM video from your laptop. Playback starts as soon as your
+              friend joins.
+            </p>
+          </div>
+        )}
+
+        {!isHost && !hasRemoteStream && streamStatus !== STREAM_STATUS.FAILED && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center bg-cinema-surface/85 p-6 text-center">
+            <Loader2 className="h-9 w-9 animate-spin text-violet-400" />
+            <p className="mt-3 text-base font-semibold text-white">
+              {streamStatus === STREAM_STATUS.CONNECTING
+                ? 'Connecting to Host Stream...'
+                : 'Waiting for Host to Start Movie'}
+            </p>
+            <p className="mt-1 max-w-sm text-xs sm:text-sm text-zinc-400">
+              The movie will appear here as soon as the host selects a video file.
+            </p>
+          </div>
+        )}
+
+        {/* Guest Mobile Autoplay Gate: Start Watching Button */}
+        {!isHost && hasRemoteStream && !guestStarted && (
+          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/75 p-6 text-center backdrop-blur-sm">
+            <p className="mb-3 text-sm font-medium text-zinc-200">
+              Movie stream is live and ready
+            </p>
+            <button
+              type="button"
+              onClick={handleGuestStartWatching}
+              className="btn-primary px-7 py-3.5 text-base shadow-xl shadow-violet-600/40"
+            >
+              <Play className="h-5 w-5 fill-current" />
+              Start Watching
+            </button>
+            <p className="mt-2.5 text-xs text-zinc-400">
+              Tap to enable synchronized video and movie audio
+            </p>
+          </div>
+        )}
+
+        {/* Fallback if iOS/Android blocked unmuted audio */}
+        {!isHost && guestStarted && autoplayBlocked && (
+          <button
+            type="button"
+            onClick={handleGuestStartWatching}
+            className="absolute right-3 top-3 z-20 inline-flex items-center gap-1.5 rounded-full bg-violet-600 px-3 py-1.5 text-xs font-semibold text-white shadow-lg"
+          >
+            <Volume2 className="h-3.5 w-3.5" />
+            Tap to Unmute Audio
+          </button>
+        )}
+
+        {/* Buffering / Reconnecting Indicator */}
+        {(buffering || streamStatus === STREAM_STATUS.RECONNECTING) &&
+          (isHost ? Boolean(objectUrl) : hasRemoteStream) && (
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/35">
+              <div className="flex items-center gap-2 rounded-full bg-black/80 px-4 py-2 text-xs font-medium text-white backdrop-blur-md">
+                <Loader2 className="h-4 w-4 animate-spin text-violet-400" />
+                {streamStatus === STREAM_STATUS.RECONNECTING
+                  ? 'Reconnecting peer stream...'
+                  : 'Buffering...'}
+              </div>
+            </div>
+          )}
+
+        {/* Stream Failure Overlay */}
+        {streamStatus === STREAM_STATUS.FAILED && (
+          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/85 p-6 text-center">
+            <WifiOff className="h-9 w-9 text-red-400" />
+            <p className="mt-3 text-base font-semibold text-white">
+              Video Stream Connection Failed
+            </p>
+            <p className="mt-1 max-w-md text-xs sm:text-sm text-zinc-400">
+              {streamError ||
+                'Could not establish a peer-to-peer media link across networks.'}
+            </p>
+            <button
+              type="button"
+              onClick={onRetryStream}
+              className="btn-primary mt-4 !px-4 !py-2.5 text-sm"
+            >
+              <RefreshCw className="h-4 w-4" />
+              Retry Stream Connection
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Player Controls Bar */}
+      <div className="border-t border-cinema-border/70 bg-cinema-surface/95 px-3 py-3 sm:px-4">
+        {/* Title & Sync Info */}
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <p className="truncate text-xs font-semibold text-zinc-200 sm:text-sm">
+            {movieTitle || 'No movie selected yet'}
+          </p>
+          {!canControl && (
+            <span className="shrink-0 rounded-md bg-zinc-800 px-2 py-0.5 text-[10px] font-medium text-zinc-400">
+              Host controls only
+            </span>
+          )}
+        </div>
+
+        {/* Seek Progress Bar */}
+        <div className="flex items-center gap-2.5">
+          <span className="w-11 shrink-0 font-mono text-[11px] text-zinc-400">
+            {formatDuration(playback.displayTime)}
+          </span>
+          <input
+            type="range"
+            aria-label="Seek movie timeline"
+            min={0}
+            max={duration > 0 ? duration : 100}
+            step={0.5}
+            value={Math.min(playback.displayTime, duration > 0 ? duration : 100)}
+            disabled={!canControl || duration <= 0}
+            onChange={(e) => playback.seekTo(Number.parseFloat(e.target.value))}
+            style={{
+              background: `linear-gradient(to right, #8b5cf6 ${progressPct}%, #27273f ${progressPct}%)`,
+            }}
+            className="cinema-range h-1.5 flex-1 rounded-full disabled:cursor-not-allowed disabled:opacity-50"
+          />
+          <span className="w-11 shrink-0 text-right font-mono text-[11px] text-zinc-400">
+            {formatDuration(duration)}
+          </span>
+        </div>
+
+        {/* Action Buttons */}
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={playback.togglePlay}
+              disabled={!canControl || (!objectUrl && !hasRemoteStream)}
+              aria-label={playback.isPlaying ? 'Pause' : 'Play'}
+              className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-600 text-white transition hover:bg-violet-500 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {playback.isPlaying ? (
+                <Pause className="h-4 w-4 fill-current" />
+              ) : (
+                <Play className="h-4 w-4 fill-current ml-0.5" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => playback.seekBy(-10)}
+              disabled={!canControl || duration <= 0}
+              aria-label="Seek backward 10 seconds"
+              title="Back 10s"
+              className="flex h-10 items-center gap-1 rounded-xl border border-cinema-border bg-cinema-elevated px-2.5 text-xs font-medium text-zinc-200 transition hover:border-violet-500/50 disabled:opacity-40"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">10s</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => playback.seekBy(10)}
+              disabled={!canControl || duration <= 0}
+              aria-label="Seek forward 10 seconds"
+              title="Forward 10s"
+              className="flex h-10 items-center gap-1 rounded-xl border border-cinema-border bg-cinema-elevated px-2.5 text-xs font-medium text-zinc-200 transition hover:border-violet-500/50 disabled:opacity-40"
+            >
+              <RotateCw className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">10s</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={playback.requestSync}
+              aria-label="Sync playback"
+              title="Re-sync playback"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-cinema-border bg-cinema-elevated text-zinc-300 transition hover:border-violet-500/50 hover:text-white"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {/* Volume */}
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={toggleMute}
+                aria-label={muted ? 'Unmute audio' : 'Mute audio'}
+                className="flex h-10 w-10 items-center justify-center rounded-xl border border-cinema-border bg-cinema-elevated text-zinc-200 transition hover:border-violet-500/50"
+              >
+                {muted || volume === 0 ? (
+                  <VolumeX className="h-4 w-4 text-red-400" />
+                ) : (
+                  <Volume2 className="h-4 w-4" />
+                )}
+              </button>
+              <input
+                type="range"
+                aria-label="Volume"
+                min={0}
+                max={1}
+                step={0.05}
+                value={muted ? 0 : volume}
+                onChange={handleVolumeChange}
+                className="cinema-range hidden w-20 sm:block"
+              />
+            </div>
+
+            {/* Playback Speed */}
+            <select
+              aria-label="Playback speed"
+              value={playback.playbackRate}
+              disabled={!canControl}
+              onChange={(e) => playback.changeRate(Number.parseFloat(e.target.value))}
+              className="h-10 rounded-xl border border-cinema-border bg-cinema-elevated px-2 text-xs font-medium text-zinc-200 focus:border-violet-500 focus:outline-none disabled:opacity-40"
+            >
+              <option value={0.75}>0.75x</option>
+              <option value={1}>1x</option>
+              <option value={1.25}>1.25x</option>
+              <option value={1.5}>1.5x</option>
+            </select>
+
+            {/* Fullscreen */}
+            <button
+              type="button"
+              onClick={handleFullscreenToggle}
+              aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-cinema-border bg-cinema-elevated text-zinc-200 transition hover:border-violet-500/50 hover:text-white"
+            >
+              {isFullscreen ? (
+                <Minimize className="h-4 w-4" />
+              ) : (
+                <Maximize className="h-4 w-4" />
+              )}
+            </button>
+          </div>
+        </div>
+
+        {streamError && streamStatus !== STREAM_STATUS.FAILED && (
+          <div className="mt-2 flex items-center gap-2 text-xs text-amber-300">
+            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+            <span>{streamError}</span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

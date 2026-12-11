@@ -1,0 +1,694 @@
+import crypto from 'node:crypto';
+import { createClient } from '@supabase/supabase-js';
+import { ROOM_CONSTRAINTS, ROLES, STREAM_STATUS } from '../../../shared/events.js';
+import { resolveIceServersForParticipant } from '../config/iceServers.js';
+import { generateSecureToken, generateUniqueRoomCode } from '../utils/roomCode.js';
+
+let cachedSupabase = null;
+
+export function isSupabaseConfigured() {
+  return Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+}
+
+export function getSupabaseAdmin() {
+  if (!isSupabaseConfigured()) {
+    throw new Error('SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set.');
+  }
+  if (!cachedSupabase) {
+    cachedSupabase = createClient(
+      process.env.SUPABASE_URL,
+      process.env.SUPABASE_SERVICE_ROLE_KEY,
+      {
+        auth: { persistSession: false, autoRefreshToken: false },
+      }
+    );
+  }
+  return cachedSupabase;
+}
+
+/**
+ * Sends a real-time broadcast event to a Supabase Realtime room channel over HTTPS
+ * (no persistent WebSocket needed inside Vercel Serverless Functions).
+ */
+export async function broadcastRoomEvent(roomCode, event, payload) {
+  const url = process.env.SUPABASE_URL?.replace(/\/+$/, '');
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !serviceKey) return;
+
+  const headers = {
+    'Content-Type': 'application/json',
+    apikey: serviceKey,
+  };
+  if (!serviceKey.startsWith('sb_')) {
+    headers.Authorization = `Bearer ${serviceKey}`;
+  }
+
+  const res = await fetch(`${url}/realtime/v1/api/broadcast`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      messages: [
+        {
+          topic: `room:${roomCode}`,
+          event,
+          payload,
+          private: false,
+        },
+      ],
+    }),
+  });
+
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    console.error(`[Supabase Broadcast] Failed (${res.status}): ${body}`);
+  }
+}
+
+function serializeParticipant(row) {
+  return {
+    id: row.id,
+    role: row.role,
+    displayName: row.display_name,
+    online: row.online,
+    streamStatus: row.stream_status,
+    voiceActive: row.voice_active,
+    voiceMuted: row.voice_muted,
+    joinedAt: row.joined_at,
+  };
+}
+
+export function getProjectedPlaybackFromRow(roomRow, now = Date.now()) {
+  const pb = roomRow.playback || {};
+  const settings = roomRow.settings || {};
+  let currentTime = pb.currentTime || 0;
+  if (pb.isPlaying) {
+    const elapsedSec = Math.max(0, (now - (pb.updatedAt || now)) / 1000);
+    currentTime = (pb.currentTime || 0) + elapsedSec * (pb.playbackRate || 1);
+  }
+  if (settings.movieDuration > 0) {
+    currentTime = Math.min(currentTime, settings.movieDuration);
+  }
+  currentTime = Math.max(0, currentTime);
+
+  return {
+    isPlaying: Boolean(pb.isPlaying),
+    currentTime,
+    playbackRate: pb.playbackRate || 1,
+    seq: pb.seq || 0,
+    serverTimestamp: now,
+    lastActorId: pb.lastActorId || null,
+    lastActorName: pb.lastActorName || null,
+    lastCommand: pb.lastCommand || 'init',
+  };
+}
+
+export class SupabaseRoomService {
+  constructor({ client = null, broadcaster = broadcastRoomEvent } = {}) {
+    this.client = client;
+    this.broadcaster = broadcaster;
+  }
+
+  get db() {
+    return this.client || getSupabaseAdmin();
+  }
+
+  async getFullRoom(code) {
+    const { data: roomRow, error: roomErr } = await this.db
+      .from('cinesync_rooms')
+      .select('*')
+      .eq('code', code)
+      .maybeSingle();
+
+    if (roomErr) throw roomErr;
+    if (!roomRow) return null;
+
+    const [{ data: participants, error: pErr }, { data: messages, error: mErr }] =
+      await Promise.all([
+        this.db
+          .from('cinesync_participants')
+          .select('*')
+          .eq('room_code', code)
+          .order('joined_at', { ascending: true }),
+        this.db
+          .from('cinesync_messages')
+          .select('*')
+          .eq('room_code', code)
+          .order('timestamp', { ascending: true })
+          .limit(ROOM_CONSTRAINTS.MAX_CHAT_HISTORY),
+      ]);
+
+    if (pErr) throw pErr;
+    if (mErr) throw mErr;
+
+    return {
+      roomRow,
+      participants: participants || [],
+      messages: messages || [],
+    };
+  }
+
+  serializeRoomBundle({ roomRow, participants, messages }) {
+    return {
+      code: roomRow.code,
+      createdAt: new Date(roomRow.created_at).getTime(),
+      hostId: roomRow.host_id,
+      participants: participants.map(serializeParticipant),
+      settings: { ...roomRow.settings },
+      playback: getProjectedPlaybackFromRow(roomRow),
+      chatHistory: messages.map((m) => ({
+        id: m.id,
+        senderId: m.sender_id,
+        senderName: m.sender_name,
+        senderRole: m.sender_role,
+        text: m.text,
+        timestamp: m.timestamp,
+      })),
+    };
+  }
+
+  async getPublicRoomStatus(code) {
+    const bundle = await this.getFullRoom(code);
+    if (!bundle) {
+      return { exists: false, hasSpace: false };
+    }
+    const host = bundle.participants.find((p) => p.role === ROLES.HOST);
+    return {
+      exists: true,
+      hasSpace: bundle.participants.length < ROOM_CONSTRAINTS.MAX_PARTICIPANTS,
+      hostOnline: Boolean(host?.online),
+      hostName: host?.display_name || 'Host',
+      movieTitle: bundle.roomRow.settings?.movieTitle || '',
+    };
+  }
+
+  async createRoom(displayName) {
+    const { data: existingCodes } = await this.db
+      .from('cinesync_rooms')
+      .select('code');
+    const codeSet = new Set((existingCodes || []).map((r) => r.code));
+    const code = generateUniqueRoomCode(codeSet);
+
+    const hostId = crypto.randomUUID();
+    const token = generateSecureToken();
+    const now = Date.now();
+
+    const roomInsert = {
+      code,
+      host_id: hostId,
+      settings: {
+        guestCanControlPlayback: true,
+        movieTitle: '',
+        movieDuration: 0,
+        movieReady: false,
+      },
+      playback: {
+        isPlaying: false,
+        currentTime: 0,
+        playbackRate: 1,
+        seq: 0,
+        updatedAt: now,
+        lastActorId: hostId,
+        lastActorName: displayName,
+        lastCommand: 'init',
+        recentCommandIds: [],
+      },
+    };
+
+    const participantInsert = {
+      id: hostId,
+      room_code: code,
+      token,
+      role: ROLES.HOST,
+      display_name: displayName,
+      online: true,
+      stream_status: STREAM_STATUS.IDLE,
+      voice_active: false,
+      voice_muted: false,
+      joined_at: now,
+    };
+
+    const { error: rErr } = await this.db.from('cinesync_rooms').insert(roomInsert);
+    if (rErr) throw rErr;
+
+    const { error: pErr } = await this.db
+      .from('cinesync_participants')
+      .insert(participantInsert);
+    if (pErr) throw pErr;
+
+    const bundle = await this.getFullRoom(code);
+    return {
+      ok: true,
+      room: this.serializeRoomBundle(bundle),
+      participant: serializeParticipant(participantInsert),
+      participantToken: token,
+      iceServers: await resolveIceServersForParticipant(code, hostId),
+    };
+  }
+
+  async joinRoom(code, displayName, existingToken = null) {
+    const bundle = await this.getFullRoom(code);
+    if (!bundle) {
+      return {
+        error: 'Room not found. Double-check the 6-character code.',
+        code: 'ROOM_NOT_FOUND',
+        status: 404,
+      };
+    }
+
+    if (existingToken) {
+      const matched = bundle.participants.find((p) => p.token === existingToken);
+      if (matched) {
+        return this.reclaimParticipant(bundle, matched, displayName);
+      }
+    }
+
+    if (bundle.participants.length >= ROOM_CONSTRAINTS.MAX_PARTICIPANTS) {
+      const guest = bundle.participants.find((p) => p.role === ROLES.GUEST);
+      if (guest && !guest.online) {
+        return {
+          error:
+            'A guest is temporarily reconnecting. Please wait or ask the host to remove the previous session.',
+          code: 'GUEST_RECONNECTING',
+          status: 409,
+        };
+      }
+      return {
+        error: 'This watch room is full (2/2 participants).',
+        code: 'ROOM_FULL',
+        status: 409,
+      };
+    }
+
+    const guestId = crypto.randomUUID();
+    const token = generateSecureToken();
+    const now = Date.now();
+    const initialStreamStatus = bundle.roomRow.settings?.movieReady
+      ? STREAM_STATUS.CONNECTING
+      : STREAM_STATUS.WAITING_FOR_HOST;
+
+    const guestRow = {
+      id: guestId,
+      room_code: code,
+      token,
+      role: ROLES.GUEST,
+      display_name: displayName,
+      online: true,
+      stream_status: initialStreamStatus,
+      voice_active: false,
+      voice_muted: false,
+      joined_at: now,
+    };
+
+    const { error } = await this.db.from('cinesync_participants').insert(guestRow);
+    if (error) throw error;
+
+    const updated = await this.getFullRoom(code);
+    const serializedRoom = this.serializeRoomBundle(updated);
+    const serializedGuest = serializeParticipant(guestRow);
+
+    await this.broadcaster(code, 'room:participant-joined', {
+      participant: serializedGuest,
+      participants: serializedRoom.participants,
+    });
+
+    return {
+      ok: true,
+      rejoined: false,
+      room: serializedRoom,
+      participant: serializedGuest,
+      participantToken: token,
+      iceServers: await resolveIceServersForParticipant(code, guestId),
+    };
+  }
+
+  async reclaimParticipant(bundle, participantRow, updatedName = null) {
+    const code = bundle.roomRow.code;
+    const updates = {
+      online: true,
+      disconnected_at: null,
+    };
+    if (updatedName) {
+      updates.display_name = updatedName;
+    }
+
+    const { error } = await this.db
+      .from('cinesync_participants')
+      .update(updates)
+      .eq('id', participantRow.id);
+    if (error) throw error;
+
+    const updated = await this.getFullRoom(code);
+    const serializedRoom = this.serializeRoomBundle(updated);
+    const updatedParticipant = serializedRoom.participants.find(
+      (p) => p.id === participantRow.id
+    );
+
+    await this.broadcaster(code, 'room:participant-updated', {
+      participant: updatedParticipant,
+      participants: serializedRoom.participants,
+    });
+
+    return {
+      ok: true,
+      rejoined: true,
+      room: serializedRoom,
+      participant: updatedParticipant,
+      participantToken: participantRow.token,
+      iceServers: await resolveIceServersForParticipant(code, participantRow.id),
+    };
+  }
+
+  async rejoinRoom(code, participantToken) {
+    const bundle = await this.getFullRoom(code);
+    if (!bundle) {
+      return {
+        error: 'This watch room has closed or expired.',
+        code: 'ROOM_NOT_FOUND',
+        status: 404,
+      };
+    }
+    const matched = bundle.participants.find((p) => p.token === participantToken);
+    if (!matched) {
+      return {
+        error: 'Your session is no longer valid for this room.',
+        code: 'UNAUTHORIZED',
+        status: 401,
+      };
+    }
+    return this.reclaimParticipant(bundle, matched);
+  }
+
+  async authorizeParticipant(code, participantToken) {
+    if (!code || !participantToken) {
+      return { error: 'Missing room credentials.', status: 401 };
+    }
+    const bundle = await this.getFullRoom(code);
+    if (!bundle) {
+      return { error: 'Room not found.', status: 404 };
+    }
+    const participant = bundle.participants.find((p) => p.token === participantToken);
+    if (!participant) {
+      return { error: 'Unauthorized room session.', status: 401 };
+    }
+    return { bundle, participant };
+  }
+
+  async updateStreamState(code, participantToken, updates) {
+    const auth = await this.authorizeParticipant(code, participantToken);
+    if (auth.error) return auth;
+
+    const { bundle, participant } = auth;
+
+    if (updates.status !== undefined) {
+      const { error } = await this.db
+        .from('cinesync_participants')
+        .update({ stream_status: updates.status })
+        .eq('id', participant.id);
+      if (error) throw error;
+    }
+
+    let nextSettings = { ...bundle.roomRow.settings };
+    if (participant.role === ROLES.HOST) {
+      if (updates.movieTitle !== undefined) nextSettings.movieTitle = updates.movieTitle;
+      if (updates.movieDuration !== undefined) nextSettings.movieDuration = updates.movieDuration;
+      if (updates.movieReady !== undefined) nextSettings.movieReady = updates.movieReady;
+
+      const { error } = await this.db
+        .from('cinesync_rooms')
+        .update({ settings: nextSettings, updated_at: new Date().toISOString() })
+        .eq('code', code);
+      if (error) throw error;
+    }
+
+    const refreshed = await this.getFullRoom(code);
+    const serializedRoom = this.serializeRoomBundle(refreshed);
+    const updatedParticipant = serializedRoom.participants.find(
+      (p) => p.id === participant.id
+    );
+
+    await this.broadcaster(code, 'room:participant-updated', {
+      participant: updatedParticipant,
+      settings: serializedRoom.settings,
+    });
+
+    return { ok: true };
+  }
+
+  async updateRoomSettings(code, participantToken, settingsUpdate) {
+    const auth = await this.authorizeParticipant(code, participantToken);
+    if (auth.error) return auth;
+    const { bundle, participant } = auth;
+
+    if (participant.role !== ROLES.HOST) {
+      return { error: 'Only the host can modify room settings.', status: 403 };
+    }
+
+    const nextSettings = { ...bundle.roomRow.settings };
+    if (typeof settingsUpdate?.guestCanControlPlayback === 'boolean') {
+      nextSettings.guestCanControlPlayback = settingsUpdate.guestCanControlPlayback;
+    }
+
+    const { error } = await this.db
+      .from('cinesync_rooms')
+      .update({ settings: nextSettings, updated_at: new Date().toISOString() })
+      .eq('code', code);
+    if (error) throw error;
+
+    await this.broadcaster(code, 'room:settings-updated', {
+      settings: nextSettings,
+    });
+
+    return { ok: true, settings: nextSettings };
+  }
+
+  async applyPlaybackCommand(code, participantToken, command, payload) {
+    const auth = await this.authorizeParticipant(code, participantToken);
+    if (auth.error) return auth;
+    const { bundle, participant } = auth;
+
+    if (
+      participant.role !== ROLES.HOST &&
+      !bundle.roomRow.settings?.guestCanControlPlayback
+    ) {
+      return { error: 'Host has restricted playback controls.', status: 403 };
+    }
+
+    const pb = { ...(bundle.roomRow.playback || {}) };
+    const recentCommandIds = Array.isArray(pb.recentCommandIds)
+      ? [...pb.recentCommandIds]
+      : [];
+
+    if (payload.commandId && recentCommandIds.includes(payload.commandId)) {
+      return {
+        ok: true,
+        duplicate: true,
+        playback: getProjectedPlaybackFromRow(bundle.roomRow),
+      };
+    }
+
+    const now = Date.now();
+    const duration = bundle.roomRow.settings?.movieDuration || 0;
+    const clampedTime =
+      duration > 0
+        ? Math.min(Math.max(0, payload.currentTime), duration)
+        : Math.max(0, payload.currentTime);
+
+    if (payload.commandId) {
+      recentCommandIds.push(payload.commandId);
+      if (recentCommandIds.length > 25) recentCommandIds.shift();
+    }
+
+    const nextPlayback = {
+      isPlaying:
+        command === 'play'
+          ? true
+          : command === 'pause'
+          ? false
+          : Boolean(pb.isPlaying),
+      currentTime: clampedTime,
+      playbackRate:
+        payload.playbackRate !== undefined
+          ? payload.playbackRate
+          : pb.playbackRate || 1,
+      seq: (pb.seq || 0) + 1,
+      updatedAt: now,
+      lastActorId: participant.id,
+      lastActorName: participant.display_name,
+      lastCommand: command,
+      recentCommandIds,
+    };
+
+    const { error } = await this.db
+      .from('cinesync_rooms')
+      .update({ playback: nextPlayback, updated_at: new Date().toISOString() })
+      .eq('code', code);
+    if (error) throw error;
+
+    const projected = getProjectedPlaybackFromRow(
+      { ...bundle.roomRow, playback: nextPlayback },
+      now
+    );
+
+    await this.broadcaster(code, 'playback:state', projected);
+
+    return { ok: true, playback: projected };
+  }
+
+  async getPlaybackSync(code, participantToken) {
+    const auth = await this.authorizeParticipant(code, participantToken);
+    if (auth.error) return auth;
+    return {
+      ok: true,
+      playback: getProjectedPlaybackFromRow(auth.bundle.roomRow),
+    };
+  }
+
+  async sendChatMessage(code, participantToken, text) {
+    const auth = await this.authorizeParticipant(code, participantToken);
+    if (auth.error) return auth;
+    const { participant } = auth;
+
+    const messageRow = {
+      id: crypto.randomUUID(),
+      room_code: code,
+      sender_id: participant.id,
+      sender_name: participant.display_name,
+      sender_role: participant.role,
+      text,
+      timestamp: Date.now(),
+    };
+
+    const { error } = await this.db.from('cinesync_messages').insert(messageRow);
+    if (error) throw error;
+
+    const message = {
+      id: messageRow.id,
+      senderId: messageRow.sender_id,
+      senderName: messageRow.sender_name,
+      senderRole: messageRow.sender_role,
+      text: messageRow.text,
+      timestamp: messageRow.timestamp,
+    };
+
+    await this.broadcaster(code, 'chat:receive', message);
+    return { ok: true, message };
+  }
+
+  async updateVoiceState(code, participantToken, updates) {
+    const auth = await this.authorizeParticipant(code, participantToken);
+    if (auth.error) return auth;
+    const { participant } = auth;
+
+    const dbUpdates = {};
+    if (typeof updates.active === 'boolean') {
+      dbUpdates.voice_active = updates.active;
+      if (!updates.active) dbUpdates.voice_muted = false;
+    }
+    if (typeof updates.muted === 'boolean') {
+      dbUpdates.voice_muted = updates.muted;
+    }
+
+    const { error } = await this.db
+      .from('cinesync_participants')
+      .update(dbUpdates)
+      .eq('id', participant.id);
+    if (error) throw error;
+
+    const refreshed = await this.getFullRoom(code);
+    const serializedRoom = this.serializeRoomBundle(refreshed);
+    const updatedParticipant = serializedRoom.participants.find(
+      (p) => p.id === participant.id
+    );
+
+    await this.broadcaster(code, 'room:participant-updated', {
+      participant: updatedParticipant,
+    });
+
+    if (typeof updates.active === 'boolean') {
+      await this.broadcaster(code, 'voice:call-state', {
+        participantId: participant.id,
+        displayName: participant.display_name,
+        active: updates.active,
+      });
+    }
+
+    return { ok: true, participant: updatedParticipant };
+  }
+
+  async kickGuest(code, participantToken) {
+    const auth = await this.authorizeParticipant(code, participantToken);
+    if (auth.error) return auth;
+    const { bundle, participant } = auth;
+
+    if (participant.role !== ROLES.HOST) {
+      return { error: 'Only the host can remove a guest.', status: 403 };
+    }
+
+    const guest = bundle.participants.find((p) => p.role === ROLES.GUEST);
+    if (!guest) {
+      return { error: 'No guest is currently in the room.', status: 404 };
+    }
+
+    const { error } = await this.db
+      .from('cinesync_participants')
+      .delete()
+      .eq('id', guest.id);
+    if (error) throw error;
+
+    const serializedGuest = serializeParticipant(guest);
+
+    await this.broadcaster(code, 'room:kicked', {
+      targetParticipantId: guest.id,
+      reason: 'You were removed from the watch room by the host.',
+    });
+    await this.broadcaster(code, 'room:participant-left', {
+      participant: serializedGuest,
+      reason: 'removed_by_host',
+    });
+
+    return { ok: true };
+  }
+
+  async closeRoom(code, participantToken) {
+    const auth = await this.authorizeParticipant(code, participantToken);
+    if (auth.error) return auth;
+    if (auth.participant.role !== ROLES.HOST) {
+      return { error: 'Only the host can close the room.', status: 403 };
+    }
+
+    const { error } = await this.db.from('cinesync_rooms').delete().eq('code', code);
+    if (error) throw error;
+
+    await this.broadcaster(code, 'room:closed', {
+      reason: 'Host closed the watch room.',
+    });
+    return { ok: true };
+  }
+
+  async leaveRoom(code, participantToken) {
+    const auth = await this.authorizeParticipant(code, participantToken);
+    if (auth.error) return { ok: true };
+
+    const { participant } = auth;
+    if (participant.role === ROLES.HOST) {
+      const { error } = await this.db.from('cinesync_rooms').delete().eq('code', code);
+      if (error) throw error;
+      await this.broadcaster(code, 'room:closed', {
+        reason: 'Host left and ended the watch party.',
+      });
+      return { ok: true };
+    }
+
+    const { error } = await this.db
+      .from('cinesync_participants')
+      .delete()
+      .eq('id', participant.id);
+    if (error) throw error;
+
+    await this.broadcaster(code, 'room:participant-left', {
+      participant: serializeParticipant(participant),
+      reason: 'left',
+    });
+    return { ok: true };
+  }
+}

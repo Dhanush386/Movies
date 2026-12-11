@@ -1,0 +1,248 @@
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  AlertCircle,
+  ArrowRight,
+  Check,
+  Copy,
+  Film,
+  Loader2,
+  Share2,
+  Sparkles,
+} from 'lucide-react';
+import { Navbar } from '../components/Navbar';
+import { useWatchParty } from '../context/WatchPartyContext';
+
+export function CreateRoomPage() {
+  const navigate = useNavigate();
+  const { createRoom, room, socketConnected } = useWatchParty();
+
+  const [displayName, setDisplayName] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState('');
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const createdRoom = room?.code ? room : null;
+
+  const inviteUrl = createdRoom
+    ? `${window.location.origin}/join/${createdRoom.code}`
+    : '';
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    const trimmed = displayName.trim();
+    if (!trimmed) {
+      setError('Please enter your display name.');
+      return;
+    }
+
+    setError('');
+    setCreating(true);
+    try {
+      await createRoom(trimmed);
+    } catch (err) {
+      setError(err.message || 'Could not create watch room. Check server connection.');
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function handleCopyCode() {
+    if (!createdRoom) return;
+    try {
+      await navigator.clipboard.writeText(createdRoom.code);
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 2000);
+    } catch {
+      setError('Clipboard access failed. You can copy the room code manually.');
+    }
+  }
+
+  async function handleShareInvite() {
+    if (!createdRoom) return;
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: 'Join my CineSync Watch Party',
+          text: `Join my CineSync movie night! Room code: ${createdRoom.code}`,
+          url: inviteUrl,
+        });
+        return;
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
+    } catch {
+      setError('Could not copy invitation link.');
+    }
+  }
+
+  return (
+    <div className="min-h-screen flex flex-col bg-cinema-bg">
+      <Navbar />
+
+      <main className="flex flex-1 items-center justify-center px-4 py-10 sm:px-6">
+        <div className="w-full max-w-lg">
+          {!createdRoom ? (
+            <div className="glass-card p-6 sm:p-8">
+              <div className="mb-6 flex items-center gap-3">
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-violet-500/15 text-violet-400">
+                  <Film className="h-5 w-5" />
+                </div>
+                <div>
+                  <h1 className="text-xl font-bold text-white sm:text-2xl">
+                    Create a Watch Room
+                  </h1>
+                  <p className="text-xs sm:text-sm text-zinc-400">
+                    Host a private 2-person movie screening from your device
+                  </p>
+                </div>
+              </div>
+
+              <form onSubmit={handleSubmit} className="space-y-5">
+                <div>
+                  <label
+                    htmlFor="host-display-name"
+                    className="mb-2 block text-sm font-medium text-zinc-200"
+                  >
+                    Your Display Name
+                  </label>
+                  <input
+                    id="host-display-name"
+                    type="text"
+                    maxLength={32}
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    placeholder="e.g. Alex"
+                    autoFocus
+                    className="w-full rounded-xl border border-cinema-border bg-cinema-bg px-4 py-3 text-base text-white placeholder-zinc-500 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/30"
+                  />
+                </div>
+
+                {error && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 p-3.5 text-sm text-red-300"
+                  >
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>{error}</span>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={creating}
+                  className="btn-primary w-full py-3.5 text-base"
+                >
+                  {creating ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Generating Room Code...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="h-4 w-4" />
+                      Generate Private Room
+                    </>
+                  )}
+                </button>
+
+                <div className="flex items-center justify-center gap-2 text-xs text-zinc-500">
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      socketConnected ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'
+                    }`}
+                  />
+                  {socketConnected
+                    ? 'Connected to CineSync signaling server'
+                    : 'Connecting to signaling server...'}
+                </div>
+              </form>
+            </div>
+          ) : (
+            <div className="glass-card p-6 sm:p-8">
+              <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
+                <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                Private Room Ready
+              </div>
+
+              <h1 className="text-2xl font-bold text-white">Share Your Room Code</h1>
+              <p className="mt-1.5 text-sm text-zinc-400">
+                Send this 6-character code or link to your friend so they can join from their
+                mobile browser.
+              </p>
+
+              <div className="mt-6 rounded-2xl border border-violet-500/30 bg-cinema-bg/90 p-5 text-center">
+                <span className="text-xs font-medium uppercase tracking-widest text-zinc-400">
+                  Room Code
+                </span>
+                <div
+                  data-testid="generated-room-code"
+                  className="mt-2 font-mono text-4xl font-extrabold tracking-[0.28em] text-white sm:text-5xl"
+                >
+                  {createdRoom.code}
+                </div>
+              </div>
+
+              <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={handleCopyCode}
+                  className="btn-secondary w-full"
+                >
+                  {copiedCode ? (
+                    <>
+                      <Check className="h-4 w-4 text-emerald-400" />
+                      Copied Code
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-4 w-4" />
+                      Copy Code
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleShareInvite}
+                  className="btn-secondary w-full"
+                >
+                  {copiedLink ? (
+                    <>
+                      <Check className="h-4 w-4 text-emerald-400" />
+                      Invite Link Copied
+                    </>
+                  ) : (
+                    <>
+                      <Share2 className="h-4 w-4" />
+                      Share Invitation
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <div className="mt-4 rounded-xl border border-cinema-border bg-cinema-bg/60 px-3.5 py-2.5 text-xs text-zinc-400 break-all">
+                {inviteUrl}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => navigate(`/room/${createdRoom.code}`)}
+                className="btn-primary mt-6 w-full py-3.5 text-base"
+              >
+                Enter Watch Room &amp; Select Movie
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}

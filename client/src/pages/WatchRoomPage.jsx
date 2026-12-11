@@ -1,0 +1,556 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import {
+  AlertCircle,
+  Check,
+  Copy,
+  LogOut,
+  MessageSquare,
+  PhoneCall,
+  Share2,
+  Users,
+  XCircle,
+} from 'lucide-react';
+import { ROLES, SOCKET_EVENTS } from '@shared/events';
+import { Logo } from '../components/Logo';
+import { VideoPlayer } from '../components/VideoPlayer';
+import { MovieSelector } from '../components/MovieSelector';
+import { ChatPanel } from '../components/ChatPanel';
+import { VoiceCallPanel } from '../components/VoiceCallPanel';
+import { ParticipantsPanel } from '../components/ParticipantsPanel';
+import { useWatchParty } from '../context/WatchPartyContext';
+import { useLocalMovie } from '../hooks/useLocalMovie';
+import { useWebRtcStream } from '../hooks/useWebRtcStream';
+import { usePlaybackSync } from '../hooks/usePlaybackSync';
+import { useVoiceCall } from '../hooks/useVoiceCall';
+import { isSupabaseClientConfigured } from '../services/supabaseAdapter';
+
+export function WatchRoomPage() {
+  const { code } = useParams();
+  const navigate = useNavigate();
+  const {
+    socket,
+    socketConnected,
+    room,
+    participant,
+    iceServers,
+    chatMessages,
+    playbackState,
+    roomError,
+    roomClosedReason,
+    kickedReason,
+    rejoinIfSaved,
+    leaveRoom,
+    closeRoom,
+    kickGuest,
+    updateSettings,
+    sendChatMessage,
+    clearError,
+    clearEndNotices,
+  } = useWatchParty();
+
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
+  const [desktopTab, setDesktopTab] = useState('chat'); // chat | participants
+  const [mobileTab, setMobileTab] = useState('chat'); // chat | voice | participants
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [streamQuality, setStreamQuality] = useState('balanced');
+  const lastSeenMessageCountRef = useRef(0);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const update = () => setIsDesktop(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+
+  const hostVideoRef = useRef(null);
+  const guestVideoRef = useRef(null);
+
+  // Attempt session recovery on direct load/refresh
+  useEffect(() => {
+    let active = true;
+    if (room?.code === code) {
+      setCheckingSession(false);
+      return undefined;
+    }
+
+    rejoinIfSaved(code?.toUpperCase())
+      .then((res) => {
+        if (!active) return;
+        if (!res && !roomClosedReason && !kickedReason) {
+          navigate(`/join/${code || ''}`, { replace: true });
+        }
+      })
+      .finally(() => {
+        if (active) setCheckingSession(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [code, kickedReason, navigate, rejoinIfSaved, room?.code, roomClosedReason]);
+
+  const isHost = participant?.role === ROLES.HOST;
+  const peer = room?.participants?.find((p) => p.id !== participant?.id);
+  const hasPeerOnline = Boolean(peer?.online);
+
+  const localMovie = useLocalMovie(hostVideoRef);
+
+  const activeMovieTitle = isHost
+    ? localMovie.movieTitle || room?.settings?.movieTitle
+    : room?.settings?.movieTitle;
+  const activeMovieDuration = isHost
+    ? localMovie.duration || room?.settings?.movieDuration || 0
+    : room?.settings?.movieDuration || 0;
+
+  const canControlPlayback =
+    isHost || Boolean(room?.settings?.guestCanControlPlayback);
+
+  const stream = useWebRtcStream({
+    socket,
+    roomCode: room?.code,
+    role: participant?.role,
+    iceServers,
+    hasPeerOnline,
+    localMovieReady: localMovie.ready,
+    movieTitle: localMovie.movieTitle,
+    movieDuration: localMovie.duration,
+    streamQuality,
+    getCaptureStream: localMovie.getCaptureStream,
+    guestVideoRef,
+  });
+
+  const playback = usePlaybackSync({
+    socket,
+    role: participant?.role,
+    canControl: canControlPlayback,
+    playbackState,
+    hostVideoRef,
+    duration: activeMovieDuration,
+  });
+
+  const voice = useVoiceCall({
+    socket,
+    role: participant?.role,
+    iceServers,
+    hasPeerOnline,
+  });
+
+  // Track unread messages when user is not viewing Chat
+  useEffect(() => {
+    const isDesktop = window.innerWidth >= 1024;
+    const chatVisible = isDesktop ? desktopTab === 'chat' : mobileTab === 'chat';
+
+    if (chatVisible) {
+      lastSeenMessageCountRef.current = chatMessages.length;
+      setUnreadCount(0);
+    } else if (chatMessages.length > lastSeenMessageCountRef.current) {
+      setUnreadCount(chatMessages.length - lastSeenMessageCountRef.current);
+    }
+  }, [chatMessages.length, desktopTab, mobileTab]);
+
+  // Re-sync playback when returning from mobile background tab / screen lock
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && socket?.connected && room?.code) {
+        socket.emit(SOCKET_EVENTS.PLAYBACK_SYNC, {});
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, [room?.code, socket]);
+
+  // Periodic drift-correction sync check in stateless Vercel + Supabase mode
+  useEffect(() => {
+    if (!isSupabaseClientConfigured() || !playback.isPlaying || !room?.code) {
+      return undefined;
+    }
+    const timer = setInterval(() => {
+      playback.requestSync();
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [playback.isPlaying, playback.requestSync, room?.code]);
+
+  const handleCopyCode = async () => {
+    if (!room?.code) return;
+    try {
+      await navigator.clipboard.writeText(room.code);
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 2000);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
+
+  const handleShareInvite = async () => {
+    if (!room?.code) return;
+    const url = `${window.location.origin}/join/${room.code}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: 'CineSync Watch Party',
+          text: `Join my CineSync watch party! Code: ${room.code}`,
+          url,
+        });
+        return;
+      } catch {
+        // Fallback to copy
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 2000);
+    } catch {
+      // Ignore
+    }
+  };
+
+  const handleLeave = async () => {
+    localMovie.cleanupCurrentMovie();
+    voice.endVoiceCall();
+    if (isHost) {
+      await closeRoom().catch(() => {});
+    } else {
+      await leaveRoom();
+    }
+    navigate('/');
+  };
+
+  if (roomClosedReason || kickedReason) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-cinema-bg p-4">
+        <div className="glass-card max-w-md w-full p-6 text-center sm:p-8">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-red-500/15 text-red-400">
+            <XCircle className="h-6 w-6" />
+          </div>
+          <h1 className="text-xl font-bold text-white">
+            {kickedReason ? 'Removed from Room' : 'Watch Room Closed'}
+          </h1>
+          <p className="mt-2 text-sm text-zinc-400">
+            {kickedReason || roomClosedReason}
+          </p>
+          <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+            <button
+              type="button"
+              onClick={() => {
+                clearEndNotices();
+                navigate('/');
+              }}
+              className="btn-primary flex-1"
+            >
+              Back to Home
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                clearEndNotices();
+                navigate('/join');
+              }}
+              className="btn-secondary flex-1"
+            >
+              Join Another Room
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (checkingSession || !room || !participant) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-cinema-bg text-zinc-300">
+        Loading watch room...
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen flex flex-col bg-cinema-bg text-zinc-100">
+      {/* Persistent hidden audio element so voice audio continues across mobile tab switches */}
+      <audio ref={voice.remoteAudioRef} autoPlay playsInline className="hidden" />
+      {/* Top Bar */}
+      <header className="sticky top-0 z-30 border-b border-cinema-border/70 bg-cinema-surface/90 backdrop-blur-xl">
+        <div className="mx-auto flex h-14 sm:h-16 max-w-[1600px] items-center justify-between gap-2 px-3 sm:px-6">
+          <div className="flex items-center gap-3 min-w-0">
+            <Logo compact />
+            <div className="hidden h-5 w-px bg-cinema-border sm:block" />
+            <button
+              type="button"
+              onClick={handleCopyCode}
+              title="Copy room code"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-cinema-border bg-cinema-bg/80 px-2.5 py-1.5 font-mono text-xs sm:text-sm font-bold tracking-wider text-violet-300 transition hover:border-violet-500/60"
+            >
+              <span>{room.code}</span>
+              {copiedCode ? (
+                <Check className="h-3.5 w-3.5 text-emerald-400" />
+              ) : (
+                <Copy className="h-3.5 w-3.5 text-zinc-400" />
+              )}
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2 sm:gap-3">
+            {/* Connection Status Pill */}
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-cinema-border bg-cinema-bg/70 px-2.5 py-1 text-[11px] font-medium">
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  socketConnected ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'
+                }`}
+              />
+              <span className="hidden sm:inline text-zinc-300">
+                {socketConnected ? 'Connected' : 'Reconnecting'}
+              </span>
+            </div>
+
+            {isHost && (
+              <button
+                type="button"
+                onClick={handleShareInvite}
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-cinema-border bg-cinema-elevated px-3 py-1.5 text-xs font-semibold text-zinc-200 transition hover:border-violet-500/50"
+              >
+                <Share2 className="h-3.5 w-3.5" />
+                Invite
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleLeave}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 text-xs font-semibold text-red-300 transition hover:bg-red-500/20"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{isHost ? 'End Room' : 'Leave'}</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {roomError && (
+        <div className="mx-auto mt-3 w-full max-w-[1600px] px-3 sm:px-6">
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs sm:text-sm text-amber-200"
+          >
+            <div className="flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{roomError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={clearError}
+              className="text-xs font-semibold underline"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Main Content */}
+      <main className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col lg:flex-row gap-4 p-3 sm:p-5 pb-20 lg:pb-5">
+        {/* Video & Host File Picker Column */}
+        <section className="flex flex-1 min-w-0 flex-col gap-4">
+          <VideoPlayer
+            role={participant.role}
+            movieTitle={activeMovieTitle}
+            objectUrl={localMovie.objectUrl}
+            hostVideoRef={hostVideoRef}
+            guestVideoRef={guestVideoRef}
+            mediaHandlers={localMovie.mediaHandlers}
+            hasRemoteStream={stream.hasRemoteStream}
+            streamStatus={stream.streamStatus}
+            streamError={stream.streamError}
+            onRetryStream={stream.retryStream}
+            playback={playback}
+            duration={activeMovieDuration}
+            canControl={canControlPlayback}
+          />
+
+          {isHost && (
+            <MovieSelector
+              movieTitle={localMovie.movieTitle}
+              fileSize={localMovie.fileSize}
+              duration={localMovie.duration}
+              resolution={localMovie.resolution}
+              loadProgress={localMovie.loadProgress}
+              ready={localMovie.ready}
+              loading={localMovie.loading}
+              error={localMovie.error}
+              support={localMovie.support}
+              streamQuality={streamQuality}
+              onChangeStreamQuality={setStreamQuality}
+              onSelectFile={localMovie.selectMovieFile}
+            />
+          )}
+        </section>
+
+        {/* Desktop Side Panel (>= 1024px) */}
+        {isDesktop ? (
+          <aside className="flex w-80 xl:w-96 shrink-0 flex-col gap-3">
+            <VoiceCallPanel
+              inCall={voice.inCall}
+              muted={voice.muted}
+              voiceStatus={voice.voiceStatus}
+              voiceError={voice.voiceError}
+              peerInVoice={voice.peerInVoice}
+              onStartCall={voice.startVoiceCall}
+              onToggleMute={voice.toggleMute}
+              onEndCall={voice.endVoiceCall}
+            />
+
+            <div className="glass-card flex flex-1 flex-col overflow-hidden min-h-[420px]">
+              <div className="grid grid-cols-2 border-b border-cinema-border/70 bg-cinema-surface/80 p-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDesktopTab('chat');
+                    setUnreadCount(0);
+                  }}
+                  className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-semibold transition ${
+                    desktopTab === 'chat'
+                      ? 'bg-violet-600/20 text-violet-300'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  <MessageSquare className="h-3.5 w-3.5" />
+                  Chat
+                  {unreadCount > 0 && desktopTab !== 'chat' && (
+                    <span className="rounded-full bg-violet-500 px-1.5 py-0.5 text-[10px] text-white">
+                      {unreadCount}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDesktopTab('participants')}
+                  className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-semibold transition ${
+                    desktopTab === 'participants'
+                      ? 'bg-violet-600/20 text-violet-300'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  <Users className="h-3.5 w-3.5" />
+                  People ({room.participants.length}/2)
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-hidden">
+                {desktopTab === 'chat' ? (
+                  <ChatPanel
+                    messages={chatMessages}
+                    currentParticipantId={participant.id}
+                    onSendMessage={sendChatMessage}
+                  />
+                ) : (
+                  <ParticipantsPanel
+                    participants={room.participants}
+                    currentParticipantId={participant.id}
+                    isHost={isHost}
+                    settings={room.settings}
+                    onToggleGuestControl={(val) =>
+                      updateSettings({ guestCanControlPlayback: val })
+                    }
+                    onKickGuest={kickGuest}
+                  />
+                )}
+              </div>
+            </div>
+          </aside>
+        ) : (
+          <section className="glass-card flex flex-col overflow-hidden min-h-[340px]">
+            {mobileTab === 'chat' && (
+              <ChatPanel
+                messages={chatMessages}
+                currentParticipantId={participant.id}
+                onSendMessage={sendChatMessage}
+              />
+            )}
+            {mobileTab === 'voice' && (
+              <div className="p-4">
+                <VoiceCallPanel
+                  inCall={voice.inCall}
+                  muted={voice.muted}
+                  voiceStatus={voice.voiceStatus}
+                  voiceError={voice.voiceError}
+                  peerInVoice={voice.peerInVoice}
+                  onStartCall={voice.startVoiceCall}
+                  onToggleMute={voice.toggleMute}
+                  onEndCall={voice.endVoiceCall}
+                />
+              </div>
+            )}
+            {mobileTab === 'participants' && (
+              <ParticipantsPanel
+                participants={room.participants}
+                currentParticipantId={participant.id}
+                isHost={isHost}
+                settings={room.settings}
+                onToggleGuestControl={(val) =>
+                  updateSettings({ guestCanControlPlayback: val })
+                }
+                onKickGuest={kickGuest}
+              />
+            )}
+          </section>
+        )}
+      </main>
+
+      {/* Mobile Bottom Navigation (< 1024px) */}
+      <nav
+        aria-label="Mobile watch room navigation"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-cinema-border/80 bg-cinema-surface/95 backdrop-blur-xl pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="grid grid-cols-3">
+          <button
+            type="button"
+            onClick={() => {
+              setMobileTab('chat');
+              setUnreadCount(0);
+            }}
+            className={`relative flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium ${
+              mobileTab === 'chat' ? 'text-violet-400' : 'text-zinc-400'
+            }`}
+          >
+            <MessageSquare className="h-4 w-4" />
+            <span>Chat</span>
+            {unreadCount > 0 && mobileTab !== 'chat' && (
+              <span className="absolute right-6 top-1.5 rounded-full bg-violet-500 px-1.5 text-[10px] font-bold text-white">
+                {unreadCount}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileTab('voice')}
+            className={`relative flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium ${
+              mobileTab === 'voice' ? 'text-violet-400' : 'text-zinc-400'
+            }`}
+          >
+            <PhoneCall className="h-4 w-4" />
+            <span>Voice</span>
+            {(voice.inCall || voice.peerInVoice) && (
+              <span className="absolute right-6 top-1.5 h-2 w-2 rounded-full bg-emerald-400" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileTab('participants')}
+            className={`flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium ${
+              mobileTab === 'participants' ? 'text-violet-400' : 'text-zinc-400'
+            }`}
+          >
+            <Users className="h-4 w-4" />
+            <span>Participants ({room.participants.length})</span>
+          </button>
+        </div>
+      </nav>
+    </div>
+  );
+}
