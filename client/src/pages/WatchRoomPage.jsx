@@ -70,7 +70,7 @@ export function WatchRoomPage() {
   const [mobileTab, setMobileTab] = useState('chat'); // chat | voice | participants
   const [copiedCode, setCopiedCode] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
-  const [streamQuality, setStreamQuality] = useState('balanced');
+  const [streamQuality, setStreamQuality] = useState('hd');
   const lastSeenMessageCountRef = useRef(0);
 
   useEffect(() => {

@@ -19,7 +19,7 @@ export function MovieSelector({
   loading,
   error,
   support,
-  streamQuality = 'balanced',
+  streamQuality = 'hd',
   onChangeStreamQuality,
   onSelectFile,
   compact = false,
@@ -139,9 +139,10 @@ export function MovieSelector({
                 onChange={(e) => onChangeStreamQuality(e.target.value)}
                 className="h-9 rounded-xl border border-cinema-border bg-cinema-elevated px-2.5 text-xs font-medium text-zinc-200 focus:border-violet-500 focus:outline-none"
               >
-                <option value="saver">Data Saver (~1.2 Mbps)</option>
+                <option value="fullhd">Full HD 1080p (~9 Mbps)</option>
+                <option value="hd">HD 720p/1080p (~5.5 Mbps)</option>
                 <option value="balanced">Balanced (~2.5 Mbps)</option>
-                <option value="high">High (~4.5 Mbps)</option>
+                <option value="saver">Data Saver (~1.2 Mbps)</option>
                 <option value="auto">Auto (Uncapped)</option>
               </select>
             )}

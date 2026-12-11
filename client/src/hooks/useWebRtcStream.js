@@ -3,10 +3,48 @@ import { ROLES, SOCKET_EVENTS, STREAM_STATUS } from '@shared/events';
 
 const QUALITY_BITRATE_MAP = {
   auto: null,
-  saver: 1_200_000, // ~1.2 Mbps (~540 MB/hr, ideal for mobile data & free TURN)
+  saver: 1_200_000,    // ~1.2 Mbps (~540 MB/hr, mobile data saver)
   balanced: 2_500_000, // ~2.5 Mbps (~1.1 GB/hr)
-  high: 4_500_000, // ~4.5 Mbps (~2.0 GB/hr)
+  hd: 5_500_000,       // ~5.5 Mbps (crisp 720p/1080p HD)
+  fullhd: 9_000_000,   // ~9.0 Mbps (1080p Full HD)
 };
+
+function preferHighQualityVideoCodecs(pc) {
+  try {
+    if (
+      typeof RTCRtpSender === 'undefined' ||
+      typeof RTCRtpSender.getCapabilities !== 'function'
+    ) {
+      return;
+    }
+    const capabilities = RTCRtpSender.getCapabilities('video');
+    if (!capabilities?.codecs?.length) return;
+
+    // Prefer H.264 (hardware accelerated on Windows Chrome, Android, and iOS Safari) and VP9
+    const preferred = [];
+    const fallback = [];
+    for (const codec of capabilities.codecs) {
+      const mime = codec.mimeType.toLowerCase();
+      if (mime === 'video/h264' || mime === 'video/vp9') {
+        preferred.push(codec);
+      } else {
+        fallback.push(codec);
+      }
+    }
+    if (preferred.length === 0) return;
+
+    for (const transceiver of pc.getTransceivers()) {
+      if (
+        transceiver.sender?.track?.kind === 'video' &&
+        typeof transceiver.setCodecPreferences === 'function'
+      ) {
+        transceiver.setCodecPreferences([...preferred, ...fallback]);
+      }
+    }
+  } catch {
+    // Ignore browsers that do not allow overriding codec preferences
+  }
+}
 
 async function applyVideoBitrateCap(pc, qualityKey) {
   if (!pc) return;
@@ -21,10 +59,17 @@ async function applyVideoBitrateCap(pc, qualityKey) {
       if (!params.encodings || params.encodings.length === 0) {
         params.encodings = [{}];
       }
+      params.encodings[0].scaleResolutionDownBy = 1.0;
       if (maxBitrate) {
         params.encodings[0].maxBitrate = maxBitrate;
       } else {
         delete params.encodings[0].maxBitrate;
+      }
+      // Keep crisp resolution instead of downscaling to 360p/480p on brief network dips
+      if (qualityKey !== 'saver') {
+        params.degradationPreference = 'maintain-resolution';
+      } else {
+        params.degradationPreference = 'balanced';
       }
       await sender.setParameters(params);
     } catch {
@@ -44,7 +89,7 @@ export function useWebRtcStream({
   remoteMovieReady = false,
   movieTitle,
   movieDuration,
-  streamQuality = 'balanced',
+  streamQuality = 'hd',
   getCaptureStream,
   guestVideoRef,
 }) {
@@ -274,6 +319,7 @@ export function useWebRtcStream({
         entry.status = STREAM_STATUS.CONNECTING;
         syncAggregateHostStatus();
 
+        preferHighQualityVideoCodecs(entry.pc);
         await applyVideoBitrateCap(entry.pc, streamQuality);
 
         const offer = await entry.pc.createOffer({

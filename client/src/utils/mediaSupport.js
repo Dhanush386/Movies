@@ -30,15 +30,29 @@ export function captureVideoElementStream(videoElement) {
   if (!videoElement) {
     throw new Error('Video player element is not ready.');
   }
+  let stream = null;
   if (typeof videoElement.captureStream === 'function') {
-    return videoElement.captureStream();
+    stream = videoElement.captureStream(30);
+  } else if (typeof videoElement.mozCaptureStream === 'function') {
+    stream = videoElement.mozCaptureStream(30);
+  } else {
+    throw new Error(
+      'Your browser does not support video.captureStream(). Please use Google Chrome or Edge on a desktop/laptop to host.'
+    );
   }
-  if (typeof videoElement.mozCaptureStream === 'function') {
-    return videoElement.mozCaptureStream();
-  }
-  throw new Error(
-    'Your browser does not support video.captureStream(). Please use Google Chrome or Edge on a desktop/laptop to host.'
-  );
+
+  // Hint WebRTC encoder to preserve movie motion and clarity
+  stream.getVideoTracks().forEach((track) => {
+    try {
+      if ('contentHint' in track) {
+        track.contentHint = 'motion';
+      }
+    } catch {
+      // Ignore read-only contentHint implementations
+    }
+  });
+
+  return stream;
 }
 
 const SUPPORTED_EXTENSIONS = ['.mp4', '.m4v', '.webm', '.ogg', '.ogv', '.mov'];

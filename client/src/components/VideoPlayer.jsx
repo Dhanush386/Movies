@@ -54,6 +54,7 @@ export function VideoPlayer({
   const [guestStarted, setGuestStarted] = useState(false);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [buffering, setBuffering] = useState(false);
+  const [videoRes, setVideoRes] = useState('');
 
   const isHost = role === ROLES.HOST;
   const activeVideoRef = isHost ? hostVideoRef : guestVideoRef;
@@ -247,6 +248,18 @@ export function VideoPlayer({
             autoPlay
             playsInline
             muted={!guestStarted || muted}
+            onLoadedMetadata={(e) => {
+              const v = e.currentTarget;
+              if (v.videoWidth && v.videoHeight) {
+                setVideoRes(`${v.videoHeight}p`);
+              }
+            }}
+            onResize={(e) => {
+              const v = e.currentTarget;
+              if (v.videoWidth && v.videoHeight) {
+                setVideoRes(`${v.videoHeight}p`);
+              }
+            }}
             onWaiting={() => setBuffering(true)}
             onPlaying={() => {
               setBuffering(false);
@@ -269,6 +282,7 @@ export function VideoPlayer({
           >
             <span className="h-1.5 w-1.5 rounded-full bg-current" />
             {badge.label}
+            {!isHost && videoRes ? ` • ${videoRes}` : ''}
           </span>
           {playback.lastActorBanner && (
             <span className="rounded-full bg-black/70 px-2.5 py-1 text-[11px] text-zinc-200 backdrop-blur-md">
