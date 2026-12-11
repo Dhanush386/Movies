@@ -188,16 +188,16 @@ export function WatchRoomPage() {
     return () => document.removeEventListener('visibilitychange', onVisibilityChange);
   }, [room?.code, socket]);
 
-  // Periodic drift-correction sync check in stateless Vercel + Supabase mode
+  // Periodic drift-correction sync check for guests in stateless Vercel + Supabase mode
   useEffect(() => {
-    if (!isSupabaseClientConfigured() || !playback.isPlaying || !room?.code) {
+    if (!isSupabaseClientConfigured() || isHost || !playback.isPlaying || !room?.code) {
       return undefined;
     }
     const timer = setInterval(() => {
       playback.requestSync();
     }, 5000);
     return () => clearInterval(timer);
-  }, [playback.isPlaying, playback.requestSync, room?.code]);
+  }, [isHost, playback.isPlaying, playback.requestSync, room?.code]);
 
   const handleCopyCode = async () => {
     if (!room?.code) return;

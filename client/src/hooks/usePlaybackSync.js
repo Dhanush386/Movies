@@ -87,7 +87,7 @@ export function usePlaybackSync({
       }
 
       const drift = Math.abs((video.currentTime || 0) - (playbackState.currentTime || 0));
-      if (playbackState.lastCommand === 'seek' || drift > 0.75) {
+      if ((isNewCommand && playbackState.lastCommand === 'seek') || drift > 1.5) {
         try {
           video.currentTime = playbackState.currentTime || 0;
         } catch {

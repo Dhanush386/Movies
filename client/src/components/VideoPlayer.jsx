@@ -233,12 +233,24 @@ export function VideoPlayer({
             preload="auto"
             onLoadedMetadata={mediaHandlers.onLoadedMetadata}
             onLoadedData={mediaHandlers.onLoadedData}
-            onCanPlay={mediaHandlers.onCanPlay}
-            onError={mediaHandlers.onError}
+            onCanPlay={() => {
+              setBuffering(false);
+              mediaHandlers.onCanPlay?.();
+            }}
+            onCanPlayThrough={() => setBuffering(false)}
+            onSeeked={() => setBuffering(false)}
+            onTimeUpdate={() => buffering && setBuffering(false)}
+            onError={() => {
+              setBuffering(false);
+              mediaHandlers.onError?.();
+            }}
             onWaiting={() => setBuffering(true)}
             onPlaying={() => setBuffering(false)}
             onPlay={playback.onHostNativePlay}
-            onPause={playback.onHostNativePause}
+            onPause={() => {
+              setBuffering(false);
+              playback.onHostNativePause?.();
+            }}
             className={`h-full w-full ${
               isFullscreen && fillScreen ? 'object-cover' : 'object-contain'
             }`}
@@ -262,6 +274,9 @@ export function VideoPlayer({
               }
             }}
             onWaiting={() => setBuffering(true)}
+            onCanPlay={() => setBuffering(false)}
+            onTimeUpdate={() => buffering && setBuffering(false)}
+            onPause={() => setBuffering(false)}
             onPlaying={() => {
               setBuffering(false);
               setAutoplayBlocked(false);
