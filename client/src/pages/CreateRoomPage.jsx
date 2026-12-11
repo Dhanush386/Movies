@@ -18,6 +18,7 @@ export function CreateRoomPage() {
   const { createRoom, room, socketConnected } = useWatchParty();
 
   const [displayName, setDisplayName] = useState('');
+  const [maxParticipants, setMaxParticipants] = useState(6);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState('');
   const [copiedCode, setCopiedCode] = useState(false);
@@ -40,7 +41,7 @@ export function CreateRoomPage() {
     setError('');
     setCreating(true);
     try {
-      await createRoom(trimmed);
+      await createRoom(trimmed, maxParticipants);
     } catch (err) {
       setError(err.message || 'Could not create watch room. Check server connection.');
     } finally {
@@ -100,7 +101,7 @@ export function CreateRoomPage() {
                     Create a Watch Room
                   </h1>
                   <p className="text-xs sm:text-sm text-zinc-400">
-                    Host a private 2-person movie screening from your device
+                    Host a private movie screening for friends directly from your device
                   </p>
                 </div>
               </div>
@@ -123,6 +124,29 @@ export function CreateRoomPage() {
                     autoFocus
                     className="w-full rounded-xl border border-cinema-border bg-cinema-bg px-4 py-3 text-base text-white placeholder-zinc-500 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/30"
                   />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="room-max-participants"
+                    className="mb-2 block text-sm font-medium text-zinc-200"
+                  >
+                    Max Watchers
+                  </label>
+                  <select
+                    id="room-max-participants"
+                    value={maxParticipants}
+                    onChange={(e) => setMaxParticipants(Number.parseInt(e.target.value, 10))}
+                    className="w-full rounded-xl border border-cinema-border bg-cinema-bg px-4 py-3 text-sm text-white focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/30"
+                  >
+                    <option value={2}>2 people (1-on-1 private)</option>
+                    <option value={4}>4 people (small group)</option>
+                    <option value={6}>6 people (watch party)</option>
+                    <option value={10}>10 people (max P2P group)</option>
+                  </select>
+                  <p className="mt-1.5 text-[11px] text-zinc-500">
+                    Your laptop uploads one stream per guest — 2 to 5 watchers works smoothest.
+                  </p>
                 </div>
 
                 {error && (

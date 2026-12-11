@@ -91,7 +91,7 @@ describe('CineSync Frontend Component Tests', () => {
     fireEvent.click(screen.getByRole('button', { name: /Generate Private Room/i }));
 
     await waitFor(() => {
-      expect(mockCreateRoom).toHaveBeenCalledWith('Alex');
+      expect(mockCreateRoom).toHaveBeenCalledWith('Alex', 6);
     });
 
     mockWatchPartyState.room = { code: 'XYZ789' };
@@ -237,6 +237,6 @@ describe('CineSync Frontend Component Tests', () => {
     expect(screen.getByText('ABC789')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Participants \(2\)/i }));
-    expect(screen.getAllByText(/Watchers \(2\/2\)/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Watchers \(2\/6\)/i).length).toBeGreaterThan(0);
   });
 });

@@ -191,11 +191,14 @@ export function WatchPartyProvider({ children }) {
     };
   }, []);
 
-  const createRoom = useCallback(async (displayName) => {
+  const createRoom = useCallback(async (displayName, maxParticipants) => {
     setRoomError(null);
     setRoomClosedReason(null);
     setKickedReason(null);
-    const res = await emitWithAck(SOCKET_EVENTS.ROOM_CREATE, { displayName });
+    const res = await emitWithAck(SOCKET_EVENTS.ROOM_CREATE, {
+      displayName,
+      maxParticipants,
+    });
     saveSession({
       roomCode: res.room.code,
       participantToken: res.participantToken,
@@ -279,8 +282,8 @@ export function WatchPartyProvider({ children }) {
     setPlaybackState(null);
   }, []);
 
-  const kickGuest = useCallback(async () => {
-    await emitWithAck(SOCKET_EVENTS.ROOM_KICK, {});
+  const kickGuest = useCallback(async (targetParticipantId = null) => {
+    await emitWithAck(SOCKET_EVENTS.ROOM_KICK, { targetParticipantId });
   }, []);
 
   const updateSettings = useCallback(async (settings) => {

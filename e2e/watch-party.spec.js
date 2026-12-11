@@ -70,7 +70,7 @@ test('Host creates room on desktop and Guest joins on mobile viewport with real-
   await expect(guestPage.getByRole('button', { name: /Start Voice Call/i })).toBeVisible();
 
   await guestPage.getByRole('button', { name: /Participants/i }).click();
-  await expect(guestPage.getByText(/Watchers \(2\/2\)/i).first()).toBeVisible();
+  await expect(guestPage.getByText(/Watchers \(2\/6\)/i).first()).toBeVisible();
 
   await hostContext.close();
   await guestContext.close();

@@ -34,30 +34,38 @@ describe('CineSync HTTP API & RoomManager unit tests', () => {
     expect(missingRes.body.exists).toBe(false);
   });
 
-  it('creates unique 6-character rooms, enforces 2-person capacity, and updates status', async () => {
-    const hostResult = roomManager.createRoom('Alice', 'sock-host');
+  it('creates unique 6-character rooms, enforces configurable capacity, and updates status', async () => {
+    const hostResult = roomManager.createRoom('Alice', 'sock-host', {
+      maxParticipants: 3,
+    });
     const code = hostResult.room.code;
 
     expect(code).toMatch(/^[A-Z0-9]{6}$/);
     expect(hostResult.participant.role).toBe('host');
+    expect(hostResult.room.settings.maxParticipants).toBe(3);
     expect(hostResult.iceServers.length).toBeGreaterThan(0);
 
     const openStatus = await request(app).get(`/api/rooms/${code}/status`);
     expect(openStatus.status).toBe(200);
     expect(openStatus.body.exists).toBe(true);
     expect(openStatus.body.hasSpace).toBe(true);
+    expect(openStatus.body.maxParticipants).toBe(3);
     expect(openStatus.body.hostName).toBe('Alice');
 
-    const guestResult = roomManager.joinRoom(code, 'Bob', 'sock-guest');
-    expect(guestResult.error).toBeUndefined();
-    expect(guestResult.participant.role).toBe('guest');
+    const guest1 = roomManager.joinRoom(code, 'Bob', 'sock-guest-1');
+    expect(guest1.error).toBeUndefined();
+    expect(guest1.participant.role).toBe('guest');
+
+    const guest2 = roomManager.joinRoom(code, 'Charlie', 'sock-guest-2');
+    expect(guest2.error).toBeUndefined();
+    expect(guest2.participant.role).toBe('guest');
 
     const fullStatus = await request(app).get(`/api/rooms/${code}/status`);
     expect(fullStatus.status).toBe(200);
     expect(fullStatus.body.hasSpace).toBe(false);
 
-    const thirdUser = roomManager.joinRoom(code, 'Charlie', 'sock-charlie');
-    expect(thirdUser.code).toBe('ROOM_FULL');
+    const fourthUser = roomManager.joinRoom(code, 'Dana', 'sock-dana');
+    expect(fourthUser.code).toBe('ROOM_FULL');
   });
 
   it('resolves simultaneous playback commands with strictly increasing sequence numbers', () => {

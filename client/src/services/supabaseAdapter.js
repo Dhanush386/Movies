@@ -129,7 +129,6 @@ export class SupabaseRealtimeAdapter {
     for (const eventName of BROADCAST_EVENTS) {
       channel.on('broadcast', { event: eventName }, ({ payload }) => {
         if (
-          eventName === SOCKET_EVENTS.ROOM_KICKED &&
           payload?.targetParticipantId &&
           payload.targetParticipantId !== this.participantId
         ) {

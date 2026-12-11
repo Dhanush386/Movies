@@ -120,12 +120,49 @@ describe('CineSync Socket.IO real-time integration tests', () => {
     expect(rejoined.ok).toBe(true);
     expect(rejoined.room.chatHistory).toHaveLength(1);
 
-    // 7. Host kicks guest
+    // 7. Host kicks specific guest
     const kickedPromise = waitForEvent(guestReconnect, SOCKET_EVENTS.ROOM_KICKED);
-    const kickAck = await emitAck(host, SOCKET_EVENTS.ROOM_KICK, {});
+    const kickAck = await emitAck(host, SOCKET_EVENTS.ROOM_KICK, {
+      targetParticipantId: joined.participant.id,
+    });
     expect(kickAck.ok).toBe(true);
     const kickedNotice = await kickedPromise;
     expect(kickedNotice.reason).toMatch(/removed/i);
+  });
+
+  it('routes targeted WebRTC offers to the intended guest in multi-guest rooms', async () => {
+    const host = await connectClient();
+    const guest1 = await connectClient();
+    const guest2 = await connectClient();
+
+    const created = await emitAck(host, SOCKET_EVENTS.ROOM_CREATE, {
+      displayName: 'Host',
+      maxParticipants: 4,
+    });
+    const j1 = await emitAck(guest1, SOCKET_EVENTS.ROOM_JOIN, {
+      roomCode: created.room.code,
+      displayName: 'GuestOne',
+    });
+    const j2 = await emitAck(guest2, SOCKET_EVENTS.ROOM_JOIN, {
+      roomCode: created.room.code,
+      displayName: 'GuestTwo',
+    });
+
+    let guest1SawOffer = false;
+    guest1.on(SOCKET_EVENTS.WEBRTC_OFFER, () => {
+      guest1SawOffer = true;
+    });
+
+    const guest2OfferPromise = waitForEvent(guest2, SOCKET_EVENTS.WEBRTC_OFFER);
+    await emitAck(host, SOCKET_EVENTS.WEBRTC_OFFER, {
+      targetParticipantId: j2.participant.id,
+      description: { type: 'offer', sdp: 'v=0\r\no=- 999 2 IN IP4 127.0.0.1\r\n' },
+    });
+
+    const offerFor2 = await guest2OfferPromise;
+    expect(offerFor2.targetParticipantId).toBe(j2.participant.id);
+    expect(guest1SawOffer).toBe(false);
+    expect(j1.participant.id).not.toBe(j2.participant.id);
   });
 
   it('closes room for guest when host closes the room', async () => {

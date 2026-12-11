@@ -154,10 +154,10 @@ describe('Vercel Serverless API (/api/*) + SupabaseRoomService tests', () => {
     expect(health.status).toBe(200);
     expect(health.body.status).toBe('ok');
 
-    // 2. Host creates room
+    // 2. Host creates room with capacity 3
     const createRes = await request(app)
       .post('/api/rooms/create')
-      .send({ displayName: 'HostAlex' });
+      .send({ displayName: 'HostAlex', maxParticipants: 3 });
     expect(createRes.status).toBe(201);
     expect(createRes.body.ok).toBe(true);
     const code = createRes.body.room.code;
@@ -170,20 +170,26 @@ describe('Vercel Serverless API (/api/*) + SupabaseRoomService tests', () => {
     expect(statusRes.body.exists).toBe(true);
     expect(statusRes.body.hasSpace).toBe(true);
 
-    // 4. Guest joins room and broadcast fires
+    // 4. Two guests join and broadcast fires
     const joinRes = await request(app)
       .post('/api/rooms/join')
       .send({ roomCode: code, displayName: 'GuestSam' });
     expect(joinRes.status).toBe(200);
     const guestToken = joinRes.body.participantToken;
+    const guestId = joinRes.body.participant.id;
     expect(broadcasts.some((b) => b.event === 'room:participant-joined')).toBe(true);
 
-    // 5. Third user rejected with 409 ROOM_FULL
-    const thirdRes = await request(app)
+    const joinRes2 = await request(app)
+      .post('/api/rooms/join')
+      .send({ roomCode: code, displayName: 'GuestMaya' });
+    expect(joinRes2.status).toBe(200);
+
+    // 5. Fourth user rejected with 409 ROOM_FULL
+    const fourthRes = await request(app)
       .post('/api/rooms/join')
       .send({ roomCode: code, displayName: 'Intruder' });
-    expect(thirdRes.status).toBe(409);
-    expect(thirdRes.body.code).toBe('ROOM_FULL');
+    expect(fourthRes.status).toBe(409);
+    expect(fourthRes.body.code).toBe('ROOM_FULL');
 
     // 6. Playback command updates authoritative seq & broadcasts
     const playRes = await request(app)
@@ -221,10 +227,14 @@ describe('Vercel Serverless API (/api/*) + SupabaseRoomService tests', () => {
     expect(voiceRes.status).toBe(200);
     expect(voiceRes.body.participant.voiceActive).toBe(true);
 
-    // 9. Host kicks guest & closes room
+    // 9. Host kicks specific guest & closes room
     const kickRes = await request(app)
       .post('/api/rooms/kick')
-      .send({ roomCode: code, participantToken: hostToken });
+      .send({
+        roomCode: code,
+        participantToken: hostToken,
+        targetParticipantId: guestId,
+      });
     expect(kickRes.status).toBe(200);
     expect(broadcasts.some((b) => b.event === 'room:kicked')).toBe(true);
 

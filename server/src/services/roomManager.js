@@ -94,18 +94,30 @@ export class RoomManager {
       return { exists: false, hasSpace: false };
     }
     const host = room.participants.get(room.hostId);
+    const maxParticipants =
+      room.settings.maxParticipants || ROOM_CONSTRAINTS.DEFAULT_MAX_PARTICIPANTS;
     return {
       exists: true,
-      hasSpace: room.participants.size < ROOM_CONSTRAINTS.MAX_PARTICIPANTS,
+      hasSpace: room.participants.size < maxParticipants,
+      participantCount: room.participants.size,
+      maxParticipants,
       hostOnline: Boolean(host?.online),
       hostName: host?.displayName || 'Host',
       movieTitle: room.settings.movieTitle || '',
     };
   }
 
-  createRoom(displayName, socketId) {
+  createRoom(displayName, socketId, options = {}) {
     // Ensure a socket isn't silently left in an old room
     this.removeSocketIfBound(socketId);
+
+    const requestedMax = Number.parseInt(options.maxParticipants, 10);
+    const maxParticipants = Number.isFinite(requestedMax)
+      ? Math.min(
+          Math.max(requestedMax, ROOM_CONSTRAINTS.MIN_PARTICIPANTS),
+          ROOM_CONSTRAINTS.MAX_PARTICIPANTS
+        )
+      : ROOM_CONSTRAINTS.DEFAULT_MAX_PARTICIPANTS;
 
     const code = generateUniqueRoomCode(this.rooms);
     const hostId = crypto.randomUUID();
@@ -133,6 +145,7 @@ export class RoomManager {
       hostId,
       participants: new Map([[hostId, host]]),
       settings: {
+        maxParticipants,
         guestCanControlPlayback: true,
         movieTitle: '',
         movieDuration: 0,
@@ -179,16 +192,20 @@ export class RoomManager {
       }
     }
 
-    if (room.participants.size >= ROOM_CONSTRAINTS.MAX_PARTICIPANTS) {
-      const guest = Array.from(room.participants.values()).find((p) => p.role === ROLES.GUEST);
-      if (guest && !guest.online) {
+    const maxParticipants =
+      room.settings.maxParticipants || ROOM_CONSTRAINTS.DEFAULT_MAX_PARTICIPANTS;
+    if (room.participants.size >= maxParticipants) {
+      const offlineGuest = Array.from(room.participants.values()).find(
+        (p) => p.role === ROLES.GUEST && !p.online
+      );
+      if (offlineGuest) {
         return {
           error: 'A guest is temporarily reconnecting. Please wait or ask the host to free the slot.',
           code: 'GUEST_RECONNECTING',
         };
       }
       return {
-        error: 'This watch room is full (2/2 participants).',
+        error: `This watch room is full (${maxParticipants}/${maxParticipants} participants).`,
         code: 'ROOM_FULL',
       };
     }
@@ -291,7 +308,13 @@ export class RoomManager {
     }
   }
 
-  getPeerSocketId(room, participantId) {
+  getPeerSocketId(room, participantId, targetParticipantId = null) {
+    if (targetParticipantId) {
+      const target = room.participants.get(targetParticipantId);
+      return target && target.id !== participantId && target.online && target.socketId
+        ? target.socketId
+        : null;
+    }
     for (const p of room.participants.values()) {
       if (p.id !== participantId && p.online && p.socketId) {
         return p.socketId;
@@ -443,7 +466,7 @@ export class RoomManager {
     };
   }
 
-  kickGuest(hostSocketId) {
+  kickGuest(hostSocketId, targetParticipantId = null) {
     const ctx = this.getParticipantContext(hostSocketId);
     if (!ctx) return { error: 'Not in a room.' };
     const { room, participant } = ctx;
@@ -452,9 +475,11 @@ export class RoomManager {
       return { error: 'Only the host can remove a guest.' };
     }
 
-    const guest = Array.from(room.participants.values()).find((p) => p.role === ROLES.GUEST);
-    if (!guest) {
-      return { error: 'No guest is currently in the room.' };
+    const guest = targetParticipantId
+      ? room.participants.get(targetParticipantId)
+      : Array.from(room.participants.values()).find((p) => p.role === ROLES.GUEST);
+    if (!guest || guest.role !== ROLES.GUEST) {
+      return { error: 'Guest not found in the room.' };
     }
 
     if (guest.cleanupTimer) {

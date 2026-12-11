@@ -1,38 +1,72 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ROLES, SOCKET_EVENTS } from '@shared/events';
+import { SOCKET_EVENTS } from '@shared/events';
 
-export function useVoiceCall({ socket, role, iceServers, hasPeerOnline }) {
+export function useVoiceCall({
+  socket,
+  participantId,
+  iceServers,
+  onlinePeers = [],
+}) {
   const [inCall, setInCall] = useState(false);
   const [muted, setMuted] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState('idle'); // idle | connecting | connected | error
   const [voiceError, setVoiceError] = useState('');
-  const [peerInVoice, setPeerInVoice] = useState(false);
+  const [remoteVoiceStreams, setRemoteVoiceStreams] = useState([]); // [{ peerId, stream }]
 
-  const pcRef = useRef(null);
+  const peersRef = useRef(new Map()); // peerId -> { pc, pendingIce, makingOffer, ignoreOffer }
   const localStreamRef = useRef(null);
-  const remoteAudioRef = useRef(null);
-  const pendingIceRef = useRef([]);
-  const makingOfferRef = useRef(false);
-  const ignoreOfferRef = useRef(false);
   const inCallRef = useRef(false);
   inCallRef.current = inCall;
 
-  const isPolite = role === ROLES.GUEST;
+  const peerInVoice = onlinePeers.some((p) => p.voiceActive);
 
-  const cleanupVoice = useCallback(
-    (notifyServer = true) => {
-      pendingIceRef.current = [];
-      if (pcRef.current) {
+  const removeRemoteStream = useCallback((peerId) => {
+    setRemoteVoiceStreams((prev) => prev.filter((item) => item.peerId !== peerId));
+  }, []);
+
+  const closeVoicePeer = useCallback(
+    (peerId) => {
+      const entry = peersRef.current.get(peerId);
+      if (entry) {
         try {
-          pcRef.current.onicecandidate = null;
-          pcRef.current.ontrack = null;
-          pcRef.current.onconnectionstatechange = null;
-          pcRef.current.onnegotiationneeded = null;
-          pcRef.current.close();
+          entry.pc.onicecandidate = null;
+          entry.pc.ontrack = null;
+          entry.pc.onconnectionstatechange = null;
+          entry.pc.onnegotiationneeded = null;
+          entry.pc.close();
         } catch {
           // Ignore
         }
-        pcRef.current = null;
+        peersRef.current.delete(peerId);
+      }
+      removeRemoteStream(peerId);
+    },
+    [removeRemoteStream]
+  );
+
+  const syncAggregateVoiceStatus = useCallback(() => {
+    if (!inCallRef.current) {
+      setVoiceStatus('idle');
+      return;
+    }
+    const states = Array.from(peersRef.current.values()).map(
+      (e) => e.pc.connectionState
+    );
+    if (states.includes('connected')) {
+      setVoiceStatus('connected');
+    } else if (states.some((s) => s === 'connecting' || s === 'new')) {
+      setVoiceStatus('connecting');
+    } else if (states.length > 0 && states.every((s) => s === 'failed')) {
+      setVoiceStatus('error');
+    } else {
+      setVoiceStatus('connected');
+    }
+  }, []);
+
+  const cleanupVoice = useCallback(
+    (notifyServer = true) => {
+      for (const peerId of Array.from(peersRef.current.keys())) {
+        closeVoicePeer(peerId);
       }
 
       if (localStreamRef.current) {
@@ -46,10 +80,7 @@ export function useVoiceCall({ socket, role, iceServers, hasPeerOnline }) {
         localStreamRef.current = null;
       }
 
-      if (remoteAudioRef.current) {
-        remoteAudioRef.current.srcObject = null;
-      }
-
+      setRemoteVoiceStreams([]);
       setInCall(false);
       setMuted(false);
       setVoiceStatus('idle');
@@ -58,74 +89,113 @@ export function useVoiceCall({ socket, role, iceServers, hasPeerOnline }) {
         socket.emit(SOCKET_EVENTS.VOICE_CALL_STATE, { active: false, muted: false });
       }
     },
-    [socket]
+    [closeVoicePeer, socket]
   );
 
-  const createVoicePeerConnection = useCallback(() => {
-    if (pcRef.current && pcRef.current.signalingState !== 'closed') {
-      return pcRef.current;
-    }
+  const createVoicePeer = useCallback(
+    (peerId) => {
+      const existing = peersRef.current.get(peerId);
+      if (existing && existing.pc.signalingState !== 'closed') {
+        return existing;
+      }
 
-    const pc = new RTCPeerConnection({
-      iceServers:
-        iceServers && iceServers.length > 0
-          ? iceServers
-          : [{ urls: 'stun:stun.l.google.com:19302' }],
-    });
-    pcRef.current = pc;
+      const pc = new RTCPeerConnection({
+        iceServers:
+          iceServers && iceServers.length > 0
+            ? iceServers
+            : [{ urls: 'stun:stun.l.google.com:19302' }],
+      });
 
-    pc.onicecandidate = (event) => {
-      if (event.candidate && socket) {
-        socket.emit(SOCKET_EVENTS.VOICE_ICE_CANDIDATE, {
-          candidate: event.candidate.toJSON
-            ? event.candidate.toJSON()
-            : event.candidate,
+      const entry = {
+        pc,
+        pendingIce: [],
+        makingOffer: false,
+        ignoreOffer: false,
+      };
+      peersRef.current.set(peerId, entry);
+
+      if (localStreamRef.current) {
+        localStreamRef.current.getAudioTracks().forEach((track) => {
+          pc.addTrack(track, localStreamRef.current);
         });
       }
-    };
 
-    pc.ontrack = (event) => {
-      const stream = event.streams?.[0] || new MediaStream([event.track]);
-      if (remoteAudioRef.current) {
-        remoteAudioRef.current.srcObject = stream;
-        remoteAudioRef.current.play().catch(() => {});
-      }
-      setVoiceStatus('connected');
-    };
+      pc.onicecandidate = (event) => {
+        if (event.candidate && socket) {
+          socket.emit(SOCKET_EVENTS.VOICE_ICE_CANDIDATE, {
+            targetParticipantId: peerId,
+            candidate: event.candidate.toJSON
+              ? event.candidate.toJSON()
+              : event.candidate,
+          });
+        }
+      };
 
-    pc.onconnectionstatechange = () => {
-      const state = pc.connectionState;
-      if (state === 'connected') {
+      pc.ontrack = (event) => {
+        const stream = event.streams?.[0] || new MediaStream([event.track]);
+        setRemoteVoiceStreams((prev) => {
+          const filtered = prev.filter((item) => item.peerId !== peerId);
+          return [...filtered, { peerId, stream }];
+        });
         setVoiceStatus('connected');
-        setVoiceError('');
-      } else if (state === 'disconnected') {
-        setVoiceStatus('connecting');
-      } else if (state === 'failed') {
-        setVoiceStatus('error');
-        setVoiceError('Voice connection dropped. Try rejoining the call.');
-      }
-    };
+      };
 
-    pc.onnegotiationneeded = async () => {
-      if (!inCallRef.current || !socket) return;
+      pc.onconnectionstatechange = () => {
+        if (pc.connectionState === 'connected') {
+          setVoiceError('');
+        } else if (pc.connectionState === 'failed') {
+          setVoiceError('Voice connection dropped with a participant.');
+        }
+        syncAggregateVoiceStatus();
+      };
+
+      pc.onnegotiationneeded = async () => {
+        if (!inCallRef.current || !socket) return;
+        try {
+          entry.makingOffer = true;
+          await pc.setLocalDescription();
+          socket.emit(SOCKET_EVENTS.VOICE_OFFER, {
+            targetParticipantId: peerId,
+            description: {
+              type: pc.localDescription.type,
+              sdp: pc.localDescription.sdp,
+            },
+          });
+        } catch {
+          // Ignore negotiation race
+        } finally {
+          entry.makingOffer = false;
+        }
+      };
+
+      return entry;
+    },
+    [iceServers, socket, syncAggregateVoiceStatus]
+  );
+
+  const sendOfferToPeer = useCallback(
+    async (peerId) => {
+      if (!inCallRef.current || !socket || !localStreamRef.current) return;
+      const entry = createVoicePeer(peerId);
       try {
-        makingOfferRef.current = true;
-        await pc.setLocalDescription();
+        entry.makingOffer = true;
+        const offer = await entry.pc.createOffer();
+        await entry.pc.setLocalDescription(offer);
         socket.emit(SOCKET_EVENTS.VOICE_OFFER, {
+          targetParticipantId: peerId,
           description: {
-            type: pc.localDescription.type,
-            sdp: pc.localDescription.sdp,
+            type: entry.pc.localDescription.type,
+            sdp: entry.pc.localDescription.sdp,
           },
         });
       } catch {
-        // Ignore negotiation race
+        // Ignore
       } finally {
-        makingOfferRef.current = false;
+        entry.makingOffer = false;
       }
-    };
-
-    return pc;
-  }, [iceServers, socket]);
+    },
+    [createVoicePeer, socket]
+  );
 
   const startVoiceCall = useCallback(async () => {
     setVoiceError('');
@@ -151,36 +221,21 @@ export function useVoiceCall({ socket, role, iceServers, hasPeerOnline }) {
 
       localStreamRef.current = stream;
       setInCall(true);
+      inCallRef.current = true;
       setMuted(false);
-
-      // Unlock remote audio element inside user gesture (critical for iOS Safari)
-      if (remoteAudioRef.current) {
-        remoteAudioRef.current.play().catch(() => {});
-      }
-
-      const pc = createVoicePeerConnection();
-      stream.getAudioTracks().forEach((track) => {
-        pc.addTrack(track, stream);
-      });
 
       if (socket) {
         socket.emit(SOCKET_EVENTS.VOICE_CALL_STATE, { active: true, muted: false });
       }
 
-      if (hasPeerOnline && socket) {
-        makingOfferRef.current = true;
-        try {
-          const offer = await pc.createOffer();
-          await pc.setLocalDescription(offer);
-          socket.emit(SOCKET_EVENTS.VOICE_OFFER, {
-            description: {
-              type: pc.localDescription.type,
-              sdp: pc.localDescription.sdp,
-            },
-          });
-        } finally {
-          makingOfferRef.current = false;
-        }
+      // Connect to peers already active in voice (or all online peers ready to listen)
+      const voicePeers = onlinePeers.filter((p) => p.voiceActive);
+      for (const peer of voicePeers) {
+        await sendOfferToPeer(peer.id);
+      }
+
+      if (voicePeers.length === 0) {
+        setVoiceStatus('connected');
       }
     } catch (err) {
       cleanupVoice(false);
@@ -195,7 +250,7 @@ export function useVoiceCall({ socket, role, iceServers, hasPeerOnline }) {
         setVoiceError(err?.message || 'Could not start voice call.');
       }
     }
-  }, [cleanupVoice, createVoicePeerConnection, hasPeerOnline, socket]);
+  }, [cleanupVoice, onlinePeers, sendOfferToPeer, socket]);
 
   const toggleMute = useCallback(() => {
     if (!localStreamRef.current) return;
@@ -213,37 +268,50 @@ export function useVoiceCall({ socket, role, iceServers, hasPeerOnline }) {
     cleanupVoice(true);
   }, [cleanupVoice]);
 
+  // Clean up voice peer connections when participants leave the room
+  useEffect(() => {
+    const onlineIds = new Set(onlinePeers.map((p) => p.id));
+    for (const peerId of Array.from(peersRef.current.keys())) {
+      if (!onlineIds.has(peerId)) {
+        closeVoicePeer(peerId);
+      }
+    }
+  }, [closeVoicePeer, onlinePeers]);
+
   useEffect(() => {
     if (!socket) return undefined;
 
-    const flushIce = async (pc) => {
-      while (pendingIceRef.current.length > 0) {
-        const candidate = pendingIceRef.current.shift();
+    const flushIce = async (entry) => {
+      while (entry.pendingIce.length > 0) {
+        const candidate = entry.pendingIce.shift();
         try {
-          await pc.addIceCandidate(new RTCIceCandidate(candidate));
+          await entry.pc.addIceCandidate(new RTCIceCandidate(candidate));
         } catch {
           // Ignore
         }
       }
     };
 
-    const handleVoiceOffer = async ({ description }) => {
+    const handleVoiceOffer = async ({ description, fromParticipantId }) => {
+      const peerId = fromParticipantId || 'peer';
       try {
-        const pc = createVoicePeerConnection();
+        const entry = createVoicePeer(peerId);
+        const isPolite = Boolean(participantId && participantId < peerId);
         const offerCollision =
-          makingOfferRef.current || pc.signalingState !== 'stable';
-        ignoreOfferRef.current = !isPolite && offerCollision;
-        if (ignoreOfferRef.current) return;
+          entry.makingOffer || entry.pc.signalingState !== 'stable';
+        entry.ignoreOffer = !isPolite && offerCollision;
+        if (entry.ignoreOffer) return;
 
-        await pc.setRemoteDescription(new RTCSessionDescription(description));
-        await flushIce(pc);
+        await entry.pc.setRemoteDescription(new RTCSessionDescription(description));
+        await flushIce(entry);
 
-        const answer = await pc.createAnswer();
-        await pc.setLocalDescription(answer);
+        const answer = await entry.pc.createAnswer();
+        await entry.pc.setLocalDescription(answer);
         socket.emit(SOCKET_EVENTS.VOICE_ANSWER, {
+          targetParticipantId: peerId,
           description: {
-            type: pc.localDescription.type,
-            sdp: pc.localDescription.sdp,
+            type: entry.pc.localDescription.type,
+            sdp: entry.pc.localDescription.sdp,
           },
         });
       } catch (err) {
@@ -251,46 +319,43 @@ export function useVoiceCall({ socket, role, iceServers, hasPeerOnline }) {
       }
     };
 
-    const handleVoiceAnswer = async ({ description }) => {
-      if (!pcRef.current) return;
+    const handleVoiceAnswer = async ({ description, fromParticipantId }) => {
+      const peerId = fromParticipantId || 'peer';
+      const entry =
+        peersRef.current.get(peerId) || Array.from(peersRef.current.values())[0];
+      if (!entry) return;
       try {
-        await pcRef.current.setRemoteDescription(new RTCSessionDescription(description));
-        await flushIce(pcRef.current);
+        await entry.pc.setRemoteDescription(new RTCSessionDescription(description));
+        await flushIce(entry);
       } catch {
         // Ignore
       }
     };
 
-    const handleVoiceIce = async ({ candidate }) => {
+    const handleVoiceIce = async ({ candidate, fromParticipantId }) => {
       if (!candidate) return;
-      const pc = pcRef.current;
-      if (pc && pc.remoteDescription) {
+      const peerId = fromParticipantId || 'peer';
+      const entry =
+        peersRef.current.get(peerId) || Array.from(peersRef.current.values())[0];
+      if (!entry) return;
+
+      if (entry.pc.remoteDescription) {
         try {
-          await pc.addIceCandidate(new RTCIceCandidate(candidate));
+          await entry.pc.addIceCandidate(new RTCIceCandidate(candidate));
         } catch {
-          // Ignore unless ignoring offer
+          // Ignore
         }
       } else {
-        pendingIceRef.current.push(candidate);
+        entry.pendingIce.push(candidate);
       }
     };
 
-    const handlePeerCallState = ({ active }) => {
-      setPeerInVoice(Boolean(active));
-      // If peer joined voice after us, re-send an offer so they get our audio track
-      if (active && inCallRef.current && pcRef.current && localStreamRef.current) {
-        pcRef.current
-          .createOffer()
-          .then((offer) => pcRef.current.setLocalDescription(offer))
-          .then(() => {
-            socket.emit(SOCKET_EVENTS.VOICE_OFFER, {
-              description: {
-                type: pcRef.current.localDescription.type,
-                sdp: pcRef.current.localDescription.sdp,
-              },
-            });
-          })
-          .catch(() => {});
+    const handlePeerCallState = ({ participantId: peerId, active }) => {
+      if (!peerId || peerId === participantId) return;
+      if (!active) {
+        closeVoicePeer(peerId);
+      } else if (inCallRef.current) {
+        sendOfferToPeer(peerId);
       }
     };
 
@@ -305,7 +370,13 @@ export function useVoiceCall({ socket, role, iceServers, hasPeerOnline }) {
       socket.off(SOCKET_EVENTS.VOICE_ICE_CANDIDATE, handleVoiceIce);
       socket.off(SOCKET_EVENTS.VOICE_CALL_STATE, handlePeerCallState);
     };
-  }, [createVoicePeerConnection, isPolite, socket]);
+  }, [
+    closeVoicePeer,
+    createVoicePeer,
+    participantId,
+    sendOfferToPeer,
+    socket,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -319,7 +390,7 @@ export function useVoiceCall({ socket, role, iceServers, hasPeerOnline }) {
     voiceStatus,
     voiceError,
     peerInVoice,
-    remoteAudioRef,
+    remoteVoiceStreams,
     startVoiceCall,
     toggleMute,
     endVoiceCall,

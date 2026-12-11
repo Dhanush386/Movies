@@ -39,7 +39,9 @@ export function JoinRoomPage() {
         if (ok && data.exists) {
           setRoomPreview(data);
           if (!data.hasSpace) {
-            setError('This room is currently full (2/2 participants).');
+            setError(
+              `This room is currently full (${data.participantCount || data.maxParticipants || 2}/${data.maxParticipants || 2} participants).`
+            );
           } else {
             setError('');
           }

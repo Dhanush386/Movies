@@ -172,21 +172,34 @@ export class SupabaseRoomService {
       return { exists: false, hasSpace: false };
     }
     const host = bundle.participants.find((p) => p.role === ROLES.HOST);
+    const maxParticipants =
+      bundle.roomRow.settings?.maxParticipants ||
+      ROOM_CONSTRAINTS.DEFAULT_MAX_PARTICIPANTS;
     return {
       exists: true,
-      hasSpace: bundle.participants.length < ROOM_CONSTRAINTS.MAX_PARTICIPANTS,
+      hasSpace: bundle.participants.length < maxParticipants,
+      participantCount: bundle.participants.length,
+      maxParticipants,
       hostOnline: Boolean(host?.online),
       hostName: host?.display_name || 'Host',
       movieTitle: bundle.roomRow.settings?.movieTitle || '',
     };
   }
 
-  async createRoom(displayName) {
+  async createRoom(displayName, options = {}) {
     const { data: existingCodes } = await this.db
       .from('cinesync_rooms')
       .select('code');
     const codeSet = new Set((existingCodes || []).map((r) => r.code));
     const code = generateUniqueRoomCode(codeSet);
+
+    const requestedMax = Number.parseInt(options.maxParticipants, 10);
+    const maxParticipants = Number.isFinite(requestedMax)
+      ? Math.min(
+          Math.max(requestedMax, ROOM_CONSTRAINTS.MIN_PARTICIPANTS),
+          ROOM_CONSTRAINTS.MAX_PARTICIPANTS
+        )
+      : ROOM_CONSTRAINTS.DEFAULT_MAX_PARTICIPANTS;
 
     const hostId = crypto.randomUUID();
     const token = generateSecureToken();
@@ -196,6 +209,7 @@ export class SupabaseRoomService {
       code,
       host_id: hostId,
       settings: {
+        maxParticipants,
         guestCanControlPlayback: true,
         movieTitle: '',
         movieDuration: 0,
@@ -262,9 +276,12 @@ export class SupabaseRoomService {
       }
     }
 
-    if (bundle.participants.length >= ROOM_CONSTRAINTS.MAX_PARTICIPANTS) {
-      const guest = bundle.participants.find((p) => p.role === ROLES.GUEST);
-      if (guest && !guest.online) {
+    const maxParticipants =
+      bundle.roomRow.settings?.maxParticipants ||
+      ROOM_CONSTRAINTS.DEFAULT_MAX_PARTICIPANTS;
+    if (bundle.participants.length >= maxParticipants) {
+      const guest = bundle.participants.find((p) => p.role === ROLES.GUEST && !p.online);
+      if (guest) {
         return {
           error:
             'A guest is temporarily reconnecting. Please wait or ask the host to remove the previous session.',
@@ -273,7 +290,7 @@ export class SupabaseRoomService {
         };
       }
       return {
-        error: 'This watch room is full (2/2 participants).',
+        error: `This watch room is full (${maxParticipants}/${maxParticipants} participants).`,
         code: 'ROOM_FULL',
         status: 409,
       };
@@ -615,7 +632,7 @@ export class SupabaseRoomService {
     return { ok: true, participant: updatedParticipant };
   }
 
-  async kickGuest(code, participantToken) {
+  async kickGuest(code, participantToken, targetParticipantId = null) {
     const auth = await this.authorizeParticipant(code, participantToken);
     if (auth.error) return auth;
     const { bundle, participant } = auth;
@@ -624,9 +641,11 @@ export class SupabaseRoomService {
       return { error: 'Only the host can remove a guest.', status: 403 };
     }
 
-    const guest = bundle.participants.find((p) => p.role === ROLES.GUEST);
+    const guest = targetParticipantId
+      ? bundle.participants.find((p) => p.id === targetParticipantId && p.role === ROLES.GUEST)
+      : bundle.participants.find((p) => p.role === ROLES.GUEST);
     if (!guest) {
-      return { error: 'No guest is currently in the room.', status: 404 };
+      return { error: 'Guest not found in the room.', status: 404 };
     }
 
     const { error } = await this.db

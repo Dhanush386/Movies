@@ -101,7 +101,9 @@ export function createVercelApiApp({ roomService = null } = {}) {
       if (!nameCheck.valid) {
         return res.status(400).json({ ok: false, error: nameCheck.error });
       }
-      const result = await req.roomService.createRoom(nameCheck.value);
+      const result = await req.roomService.createRoom(nameCheck.value, {
+        maxParticipants: req.body?.maxParticipants,
+      });
       return res.status(201).json(result);
     } catch (err) {
       return next(err);
@@ -196,7 +198,8 @@ export function createVercelApiApp({ roomService = null } = {}) {
       }
       const result = await req.roomService.kickGuest(
         codeCheck.value,
-        req.body?.participantToken
+        req.body?.participantToken,
+        req.body?.targetParticipantId || null
       );
       if (result.error) {
         return res.status(result.status || 403).json({ ok: false, error: result.error });

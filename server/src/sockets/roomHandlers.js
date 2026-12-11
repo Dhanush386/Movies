@@ -24,7 +24,9 @@ export function registerRoomHandlers(io, socket, roomManager, rateLimiter) {
       return emitError(socket, ack, nameCheck.error, 'VALIDATION_ERROR');
     }
 
-    const result = roomManager.createRoom(nameCheck.value, socket.id);
+    const result = roomManager.createRoom(nameCheck.value, socket.id, {
+      maxParticipants: payload.maxParticipants,
+    });
     socket.join(result.room.code);
 
     const response = {
@@ -157,8 +159,8 @@ export function registerRoomHandlers(io, socket, roomManager, rateLimiter) {
     if (typeof ack === 'function') ack({ ok: true, settings: result.settings });
   });
 
-  socket.on(SOCKET_EVENTS.ROOM_KICK, (_payload, ack) => {
-    const result = roomManager.kickGuest(socket.id);
+  socket.on(SOCKET_EVENTS.ROOM_KICK, (payload = {}, ack) => {
+    const result = roomManager.kickGuest(socket.id, payload?.targetParticipantId || null);
     if (result.error) {
       return emitError(socket, ack, result.error, 'FORBIDDEN');
     }

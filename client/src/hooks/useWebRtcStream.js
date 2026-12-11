@@ -3,9 +3,9 @@ import { ROLES, SOCKET_EVENTS, STREAM_STATUS } from '@shared/events';
 
 const QUALITY_BITRATE_MAP = {
   auto: null,
-  saver: 1_200_000,    // ~1.2 Mbps (~540 MB/hr, ideal for mobile data & free TURN)
-  balanced: 2_500_000, // ~2.5 Mbps (~1.1 GB/hr, crisp 720p/1080p)
-  high: 4_500_000,     // ~4.5 Mbps (~2.0 GB/hr)
+  saver: 1_200_000, // ~1.2 Mbps (~540 MB/hr, ideal for mobile data & free TURN)
+  balanced: 2_500_000, // ~2.5 Mbps (~1.1 GB/hr)
+  high: 4_500_000, // ~4.5 Mbps (~2.0 GB/hr)
 };
 
 async function applyVideoBitrateCap(pc, qualityKey) {
@@ -37,8 +37,9 @@ export function useWebRtcStream({
   socket,
   roomCode,
   role,
+  hostId,
   iceServers,
-  hasPeerOnline,
+  onlinePeers = [],
   localMovieReady,
   movieTitle,
   movieDuration,
@@ -53,11 +54,9 @@ export function useWebRtcStream({
   const [hasRemoteStream, setHasRemoteStream] = useState(false);
   const [remoteHasAudio, setRemoteHasAudio] = useState(false);
 
-  const pcRef = useRef(null);
+  // peerId -> { pc, pendingIce: [], makingOffer: false, reconnectTimer: null, status }
+  const peersRef = useRef(new Map());
   const remoteStreamRef = useRef(null);
-  const pendingIceRef = useRef([]);
-  const reconnectTimerRef = useRef(null);
-  const makingOfferRef = useRef(false);
 
   const reportStreamState = useCallback(
     (status, extra = {}) => {
@@ -72,120 +71,184 @@ export function useWebRtcStream({
     [roomCode, socket]
   );
 
-  const closePeerConnection = useCallback(() => {
-    if (reconnectTimerRef.current) {
-      clearTimeout(reconnectTimerRef.current);
-      reconnectTimerRef.current = null;
+  const syncAggregateHostStatus = useCallback(() => {
+    if (role !== ROLES.HOST) return;
+    const entries = Array.from(peersRef.current.values());
+    if (!localMovieReady) {
+      setStreamStatus(STREAM_STATUS.IDLE);
+      return;
     }
-    pendingIceRef.current = [];
-    if (pcRef.current) {
-      try {
-        pcRef.current.onicecandidate = null;
-        pcRef.current.ontrack = null;
-        pcRef.current.oniceconnectionstatechange = null;
-        pcRef.current.onconnectionstatechange = null;
-        pcRef.current.close();
-      } catch {
-        // Ignore cleanup errors
-      }
-      pcRef.current = null;
+    if (entries.length === 0) {
+      setStreamStatus(STREAM_STATUS.WAITING_FOR_GUEST);
+      return;
     }
+    if (entries.some((e) => e.status === STREAM_STATUS.STREAMING)) {
+      setStreamStatus(STREAM_STATUS.STREAMING);
+      return;
+    }
+    if (entries.some((e) => e.status === STREAM_STATUS.CONNECTING)) {
+      setStreamStatus(STREAM_STATUS.CONNECTING);
+      return;
+    }
+    if (entries.some((e) => e.status === STREAM_STATUS.RECONNECTING)) {
+      setStreamStatus(STREAM_STATUS.RECONNECTING);
+      return;
+    }
+    if (entries.every((e) => e.status === STREAM_STATUS.FAILED)) {
+      setStreamStatus(STREAM_STATUS.FAILED);
+    }
+  }, [localMovieReady, role]);
+
+  const closePeer = useCallback((peerId) => {
+    const entry = peersRef.current.get(peerId);
+    if (!entry) return;
+    if (entry.reconnectTimer) {
+      clearTimeout(entry.reconnectTimer);
+    }
+    try {
+      entry.pc.onicecandidate = null;
+      entry.pc.ontrack = null;
+      entry.pc.oniceconnectionstatechange = null;
+      entry.pc.onconnectionstatechange = null;
+      entry.pc.close();
+    } catch {
+      // Ignore cleanup errors
+    }
+    peersRef.current.delete(peerId);
   }, []);
 
-  const createPeerConnection = useCallback(() => {
-    closePeerConnection();
+  const closeAllPeers = useCallback(() => {
+    for (const peerId of Array.from(peersRef.current.keys())) {
+      closePeer(peerId);
+    }
+  }, [closePeer]);
 
-    const config = {
-      iceServers:
-        iceServers && iceServers.length > 0
-          ? iceServers
-          : [{ urls: 'stun:stun.l.google.com:19302' }],
-      iceCandidatePoolSize: 4,
-    };
+  const createPeerEntry = useCallback(
+    (peerId) => {
+      closePeer(peerId);
 
-    const pc = new RTCPeerConnection(config);
-    pcRef.current = pc;
+      const config = {
+        iceServers:
+          iceServers && iceServers.length > 0
+            ? iceServers
+            : [{ urls: 'stun:stun.l.google.com:19302' }],
+        iceCandidatePoolSize: 4,
+      };
 
-    pc.onicecandidate = (event) => {
-      if (event.candidate && socket) {
-        socket.emit(SOCKET_EVENTS.WEBRTC_ICE_CANDIDATE, {
-          candidate: event.candidate.toJSON
-            ? event.candidate.toJSON()
-            : event.candidate,
-        });
-      }
-    };
+      const pc = new RTCPeerConnection(config);
+      const entry = {
+        pc,
+        pendingIce: [],
+        makingOffer: false,
+        reconnectTimer: null,
+        status: STREAM_STATUS.CONNECTING,
+      };
+      peersRef.current.set(peerId, entry);
 
-    pc.ontrack = (event) => {
-      let stream = event.streams && event.streams[0];
-      if (!stream) {
-        if (!remoteStreamRef.current) {
-          remoteStreamRef.current = new MediaStream();
+      pc.onicecandidate = (event) => {
+        if (event.candidate && socket) {
+          socket.emit(SOCKET_EVENTS.WEBRTC_ICE_CANDIDATE, {
+            targetParticipantId: peerId,
+            candidate: event.candidate.toJSON
+              ? event.candidate.toJSON()
+              : event.candidate,
+          });
         }
-        stream = remoteStreamRef.current;
-        if (!stream.getTracks().some((t) => t.id === event.track.id)) {
-          stream.addTrack(event.track);
+      };
+
+      pc.ontrack = (event) => {
+        let stream = event.streams && event.streams[0];
+        if (!stream) {
+          if (!remoteStreamRef.current) {
+            remoteStreamRef.current = new MediaStream();
+          }
+          stream = remoteStreamRef.current;
+          if (!stream.getTracks().some((t) => t.id === event.track.id)) {
+            stream.addTrack(event.track);
+          }
+        } else {
+          remoteStreamRef.current = stream;
         }
-      } else {
-        remoteStreamRef.current = stream;
-      }
 
-      if (event.track.kind === 'audio') {
-        setRemoteHasAudio(true);
-      }
-
-      if (guestVideoRef.current) {
-        guestVideoRef.current.srcObject = stream;
-      }
-      setHasRemoteStream(true);
-      setStreamError('');
-      reportStreamState(STREAM_STATUS.STREAMING);
-    };
-
-    const handleStateChange = () => {
-      const state = pc.connectionState || pc.iceConnectionState;
-      if (state === 'connected' || state === 'completed') {
-        if (reconnectTimerRef.current) {
-          clearTimeout(reconnectTimerRef.current);
-          reconnectTimerRef.current = null;
+        if (event.track.kind === 'audio') {
+          setRemoteHasAudio(true);
         }
+
+        if (guestVideoRef.current) {
+          guestVideoRef.current.srcObject = stream;
+        }
+        setHasRemoteStream(true);
         setStreamError('');
+        entry.status = STREAM_STATUS.STREAMING;
         reportStreamState(STREAM_STATUS.STREAMING);
-      } else if (state === 'disconnected') {
-        reportStreamState(STREAM_STATUS.RECONNECTING);
-        if (role === ROLES.HOST && !reconnectTimerRef.current) {
-          reconnectTimerRef.current = setTimeout(() => {
-            if (pcRef.current === pc && pc.iceConnectionState === 'disconnected') {
-              startHostOffer({ iceRestart: true });
+      };
+
+      const handleStateChange = () => {
+        const state = pc.connectionState || pc.iceConnectionState;
+        if (state === 'connected' || state === 'completed') {
+          if (entry.reconnectTimer) {
+            clearTimeout(entry.reconnectTimer);
+            entry.reconnectTimer = null;
+          }
+          entry.status = STREAM_STATUS.STREAMING;
+          setStreamError('');
+          if (role === ROLES.HOST) {
+            syncAggregateHostStatus();
+          } else {
+            reportStreamState(STREAM_STATUS.STREAMING);
+          }
+        } else if (state === 'disconnected') {
+          entry.status = STREAM_STATUS.RECONNECTING;
+          if (role === ROLES.HOST) {
+            syncAggregateHostStatus();
+            if (!entry.reconnectTimer) {
+              entry.reconnectTimer = setTimeout(() => {
+                if (
+                  peersRef.current.get(peerId)?.pc === pc &&
+                  pc.iceConnectionState === 'disconnected'
+                ) {
+                  startOfferToGuest(peerId, { iceRestart: true });
+                }
+              }, 3500);
             }
-          }, 3500);
+          } else {
+            reportStreamState(STREAM_STATUS.RECONNECTING);
+          }
+        } else if (state === 'failed') {
+          entry.status = STREAM_STATUS.FAILED;
+          setStreamError(
+            'Peer-to-peer connection failed. A TURN relay server may be required for strict mobile networks.'
+          );
+          if (role === ROLES.HOST) {
+            syncAggregateHostStatus();
+          } else {
+            reportStreamState(STREAM_STATUS.FAILED);
+          }
         }
-      } else if (state === 'failed') {
-        setStreamError(
-          'Peer-to-peer connection failed. A TURN relay server may be required for strict mobile networks.'
-        );
-        reportStreamState(STREAM_STATUS.FAILED);
-      }
-    };
+      };
 
-    pc.oniceconnectionstatechange = handleStateChange;
-    pc.onconnectionstatechange = handleStateChange;
+      pc.oniceconnectionstatechange = handleStateChange;
+      pc.onconnectionstatechange = handleStateChange;
 
-    return pc;
-  }, [closePeerConnection, guestVideoRef, iceServers, reportStreamState, role, socket]);
+      return entry;
+    },
+    [
+      closePeer,
+      guestVideoRef,
+      iceServers,
+      reportStreamState,
+      role,
+      socket,
+      syncAggregateHostStatus,
+    ]
+  );
 
-  const startHostOffer = useCallback(
-    async ({ iceRestart = false } = {}) => {
-      if (role !== ROLES.HOST || !localMovieReady || !hasPeerOnline) return;
-      if (makingOfferRef.current) return;
+  const startOfferToGuest = useCallback(
+    async (guestId, { iceRestart = false } = {}) => {
+      if (role !== ROLES.HOST || !localMovieReady || !guestId || !socket) return;
 
-      makingOfferRef.current = true;
-      setStreamError('');
-      reportStreamState(STREAM_STATUS.CONNECTING, {
-        movieTitle,
-        movieDuration,
-        movieReady: true,
-      });
+      const existing = peersRef.current.get(guestId);
+      if (existing?.makingOffer) return;
 
       try {
         const stream = getCaptureStream();
@@ -193,123 +256,158 @@ export function useWebRtcStream({
           throw new Error('Movie stream tracks are not ready yet.');
         }
 
-        let pc = pcRef.current;
-        if (!pc || pc.signalingState === 'closed' || !iceRestart) {
-          pc = createPeerConnection();
+        let entry = existing;
+        if (!entry || entry.pc.signalingState === 'closed' || !iceRestart) {
+          entry = createPeerEntry(guestId);
           stream.getTracks().forEach((track) => {
-            pc.addTrack(track, stream);
+            entry.pc.addTrack(track, stream);
           });
         }
 
-        await applyVideoBitrateCap(pc, streamQuality);
+        entry.makingOffer = true;
+        entry.status = STREAM_STATUS.CONNECTING;
+        syncAggregateHostStatus();
 
-        const offer = await pc.createOffer({
+        await applyVideoBitrateCap(entry.pc, streamQuality);
+
+        const offer = await entry.pc.createOffer({
           iceRestart,
           offerToReceiveAudio: false,
           offerToReceiveVideo: false,
         });
-        await pc.setLocalDescription(offer);
+        await entry.pc.setLocalDescription(offer);
 
         socket.emit(SOCKET_EVENTS.WEBRTC_OFFER, {
+          targetParticipantId: guestId,
           description: {
-            type: pc.localDescription.type,
-            sdp: pc.localDescription.sdp,
+            type: entry.pc.localDescription.type,
+            sdp: entry.pc.localDescription.sdp,
           },
         });
       } catch (err) {
         setStreamError(err.message || 'Failed to start WebRTC movie stream.');
-        reportStreamState(STREAM_STATUS.FAILED);
+        const entry = peersRef.current.get(guestId);
+        if (entry) entry.status = STREAM_STATUS.FAILED;
+        syncAggregateHostStatus();
       } finally {
-        makingOfferRef.current = false;
+        const entry = peersRef.current.get(guestId);
+        if (entry) entry.makingOffer = false;
       }
     },
     [
-      createPeerConnection,
+      createPeerEntry,
       getCaptureStream,
-      hasPeerOnline,
       localMovieReady,
-      movieDuration,
-      movieTitle,
-      reportStreamState,
       role,
       socket,
       streamQuality,
+      syncAggregateHostStatus,
     ]
   );
 
-  // Dynamically update video bitrate cap when host changes Stream Quality
-  useEffect(() => {
-    if (role === ROLES.HOST && pcRef.current) {
-      applyVideoBitrateCap(pcRef.current, streamQuality);
-    }
-  }, [role, streamQuality]);
-
   const requestStreamFromHost = useCallback(() => {
-    if (role !== ROLES.GUEST || !socket) return;
+    if (role !== ROLES.GUEST || !socket || !hostId) return;
     setStreamError('');
     setStreamStatus(STREAM_STATUS.CONNECTING);
-    socket.emit(SOCKET_EVENTS.WEBRTC_REQUEST_OFFER, {});
-  }, [role, socket]);
+    socket.emit(SOCKET_EVENTS.WEBRTC_REQUEST_OFFER, {
+      targetParticipantId: hostId,
+    });
+  }, [hostId, role, socket]);
 
-  // Notify room when host loads a movie
+  // Notify room when host loads or switches movie
   useEffect(() => {
     if (role !== ROLES.HOST || !socket || !roomCode) return;
     if (localMovieReady) {
+      // Reset existing peer connections whenever a new movie file is loaded
+      closeAllPeers();
       socket.emit(SOCKET_EVENTS.WEBRTC_STREAM_STATE, {
-        status: hasPeerOnline
-          ? STREAM_STATUS.CONNECTING
-          : STREAM_STATUS.WAITING_FOR_GUEST,
+        status:
+          onlinePeers.length > 0
+            ? STREAM_STATUS.CONNECTING
+            : STREAM_STATUS.WAITING_FOR_GUEST,
         movieTitle,
         movieDuration,
         movieReady: true,
       });
     }
-  }, [hasPeerOnline, localMovieReady, movieDuration, movieTitle, role, roomCode, socket]);
+  }, [closeAllPeers, localMovieReady, movieDuration, movieTitle, role, roomCode, socket]);
 
-  // Automatically start WebRTC offer from host when both movie and guest are ready
+  // Host: keep peer connections synchronized with online guests
   useEffect(() => {
-    if (role === ROLES.HOST && localMovieReady && hasPeerOnline) {
-      startHostOffer();
-    } else if (role === ROLES.HOST && !hasPeerOnline) {
-      closePeerConnection();
-      setStreamStatus(
-        localMovieReady ? STREAM_STATUS.WAITING_FOR_GUEST : STREAM_STATUS.IDLE
-      );
+    if (role !== ROLES.HOST) return;
+
+    const onlineGuestIds = new Set(
+      onlinePeers.filter((p) => p.role === ROLES.GUEST).map((p) => p.id)
+    );
+
+    // Close connections for guests who left or went offline
+    for (const peerId of Array.from(peersRef.current.keys())) {
+      if (!onlineGuestIds.has(peerId)) {
+        closePeer(peerId);
+      }
     }
-  }, [closePeerConnection, hasPeerOnline, localMovieReady, role, startHostOffer]);
+
+    if (!localMovieReady) {
+      closeAllPeers();
+      setStreamStatus(STREAM_STATUS.IDLE);
+      return;
+    }
+
+    if (onlineGuestIds.size === 0) {
+      setStreamStatus(STREAM_STATUS.WAITING_FOR_GUEST);
+      return;
+    }
+
+    // Open connection for any newly joined online guest
+    for (const guestId of onlineGuestIds) {
+      if (!peersRef.current.has(guestId)) {
+        startOfferToGuest(guestId);
+      }
+    }
+  }, [closeAllPeers, closePeer, localMovieReady, onlinePeers, role, startOfferToGuest]);
+
+  // Dynamically update video bitrate cap across all active guest streams
+  useEffect(() => {
+    if (role !== ROLES.HOST) return;
+    for (const entry of peersRef.current.values()) {
+      applyVideoBitrateCap(entry.pc, streamQuality);
+    }
+  }, [role, streamQuality]);
 
   // Signaling listeners
   useEffect(() => {
     if (!socket) return undefined;
 
-    const flushIce = async (pc) => {
-      while (pendingIceRef.current.length > 0) {
-        const candidate = pendingIceRef.current.shift();
+    const flushIce = async (entry) => {
+      while (entry.pendingIce.length > 0) {
+        const candidate = entry.pendingIce.shift();
         try {
-          await pc.addIceCandidate(new RTCIceCandidate(candidate));
+          await entry.pc.addIceCandidate(new RTCIceCandidate(candidate));
         } catch {
           // Ignore stale candidates
         }
       }
     };
 
-    const handleOffer = async ({ description }) => {
+    const handleOffer = async ({ description, fromParticipantId }) => {
       if (role !== ROLES.GUEST) return;
+      const peerId = fromParticipantId || hostId || 'host';
       setStreamError('');
       reportStreamState(STREAM_STATUS.CONNECTING);
 
       try {
-        const pc = createPeerConnection();
-        await pc.setRemoteDescription(new RTCSessionDescription(description));
-        await flushIce(pc);
+        const entry = createPeerEntry(peerId);
+        await entry.pc.setRemoteDescription(new RTCSessionDescription(description));
+        await flushIce(entry);
 
-        const answer = await pc.createAnswer();
-        await pc.setLocalDescription(answer);
+        const answer = await entry.pc.createAnswer();
+        await entry.pc.setLocalDescription(answer);
 
         socket.emit(SOCKET_EVENTS.WEBRTC_ANSWER, {
+          targetParticipantId: peerId,
           description: {
-            type: pc.localDescription.type,
-            sdp: pc.localDescription.sdp,
+            type: entry.pc.localDescription.type,
+            sdp: entry.pc.localDescription.sdp,
           },
         });
       } catch (err) {
@@ -318,33 +416,45 @@ export function useWebRtcStream({
       }
     };
 
-    const handleAnswer = async ({ description }) => {
-      if (role !== ROLES.HOST || !pcRef.current) return;
+    const handleAnswer = async ({ description, fromParticipantId }) => {
+      if (role !== ROLES.HOST) return;
+      const entry =
+        peersRef.current.get(fromParticipantId) ||
+        Array.from(peersRef.current.values())[0];
+      if (!entry) return;
+
       try {
-        await pcRef.current.setRemoteDescription(new RTCSessionDescription(description));
-        await flushIce(pcRef.current);
+        await entry.pc.setRemoteDescription(new RTCSessionDescription(description));
+        await flushIce(entry);
       } catch (err) {
         setStreamError(err.message || 'Failed to finalize stream handshake.');
       }
     };
 
-    const handleIceCandidate = async ({ candidate }) => {
+    const handleIceCandidate = async ({ candidate, fromParticipantId }) => {
       if (!candidate) return;
-      const pc = pcRef.current;
-      if (pc && pc.remoteDescription) {
+      const peerId = fromParticipantId || hostId || 'host';
+      const entry =
+        peersRef.current.get(peerId) ||
+        (role === ROLES.GUEST ? Array.from(peersRef.current.values())[0] : null);
+      if (!entry) return;
+
+      if (entry.pc.remoteDescription) {
         try {
-          await pc.addIceCandidate(new RTCIceCandidate(candidate));
+          await entry.pc.addIceCandidate(new RTCIceCandidate(candidate));
         } catch {
           // Ignore invalid candidate
         }
       } else {
-        pendingIceRef.current.push(candidate);
+        entry.pendingIce.push(candidate);
       }
     };
 
-    const handleRequestOffer = () => {
-      if (role === ROLES.HOST && localMovieReady && hasPeerOnline) {
-        startHostOffer({ iceRestart: Boolean(pcRef.current) });
+    const handleRequestOffer = ({ fromParticipantId }) => {
+      if (role === ROLES.HOST && localMovieReady && fromParticipantId) {
+        startOfferToGuest(fromParticipantId, {
+          iceRestart: peersRef.current.has(fromParticipantId),
+        });
       }
     };
 
@@ -360,26 +470,38 @@ export function useWebRtcStream({
       socket.off(SOCKET_EVENTS.WEBRTC_REQUEST_OFFER, handleRequestOffer);
     };
   }, [
-    createPeerConnection,
-    hasPeerOnline,
+    createPeerEntry,
+    hostId,
     localMovieReady,
     reportStreamState,
     role,
     socket,
-    startHostOffer,
+    startOfferToGuest,
   ]);
 
   useEffect(() => {
     return () => {
-      closePeerConnection();
+      closeAllPeers();
     };
-  }, [closePeerConnection]);
+  }, [closeAllPeers]);
+
+  const retryStream = useCallback(() => {
+    if (role === ROLES.HOST) {
+      for (const peer of onlinePeers) {
+        if (peer.role === ROLES.GUEST) {
+          startOfferToGuest(peer.id, { iceRestart: true });
+        }
+      }
+    } else {
+      requestStreamFromHost();
+    }
+  }, [onlinePeers, requestStreamFromHost, role, startOfferToGuest]);
 
   return {
     streamStatus,
     streamError,
     hasRemoteStream,
     remoteHasAudio,
-    retryStream: role === ROLES.HOST ? () => startHostOffer({ iceRestart: true }) : requestStreamFromHost,
+    retryStream,
   };
 }

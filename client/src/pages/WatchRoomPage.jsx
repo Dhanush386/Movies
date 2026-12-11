@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -11,7 +11,7 @@ import {
   Users,
   XCircle,
 } from 'lucide-react';
-import { ROLES, SOCKET_EVENTS } from '@shared/events';
+import { ROOM_CONSTRAINTS, ROLES, SOCKET_EVENTS } from '@shared/events';
 import { Logo } from '../components/Logo';
 import { VideoPlayer } from '../components/VideoPlayer';
 import { MovieSelector } from '../components/MovieSelector';
@@ -24,6 +24,19 @@ import { useWebRtcStream } from '../hooks/useWebRtcStream';
 import { usePlaybackSync } from '../hooks/usePlaybackSync';
 import { useVoiceCall } from '../hooks/useVoiceCall';
 import { isSupabaseClientConfigured } from '../services/supabaseAdapter';
+
+function RemoteVoiceAudio({ stream }) {
+  const audioRef = useRef(null);
+
+  useEffect(() => {
+    const el = audioRef.current;
+    if (!el || !stream) return;
+    el.srcObject = stream;
+    el.play().catch(() => {});
+  }, [stream]);
+
+  return <audio ref={audioRef} autoPlay playsInline className="hidden" />;
+}
 
 export function WatchRoomPage() {
   const { code } = useParams();
@@ -97,8 +110,15 @@ export function WatchRoomPage() {
   }, [code, kickedReason, navigate, rejoinIfSaved, room?.code, roomClosedReason]);
 
   const isHost = participant?.role === ROLES.HOST;
-  const peer = room?.participants?.find((p) => p.id !== participant?.id);
-  const hasPeerOnline = Boolean(peer?.online);
+  const onlinePeers = useMemo(
+    () =>
+      (room?.participants || []).filter(
+        (p) => p.id !== participant?.id && p.online
+      ),
+    [participant?.id, room?.participants]
+  );
+  const maxParticipants =
+    room?.settings?.maxParticipants || ROOM_CONSTRAINTS.DEFAULT_MAX_PARTICIPANTS;
 
   const localMovie = useLocalMovie(hostVideoRef);
 
@@ -116,8 +136,9 @@ export function WatchRoomPage() {
     socket,
     roomCode: room?.code,
     role: participant?.role,
+    hostId: room?.hostId,
     iceServers,
-    hasPeerOnline,
+    onlinePeers,
     localMovieReady: localMovie.ready,
     movieTitle: localMovie.movieTitle,
     movieDuration: localMovie.duration,
@@ -137,9 +158,9 @@ export function WatchRoomPage() {
 
   const voice = useVoiceCall({
     socket,
-    role: participant?.role,
+    participantId: participant?.id,
     iceServers,
-    hasPeerOnline,
+    onlinePeers,
   });
 
   // Track unread messages when user is not viewing Chat
@@ -273,8 +294,10 @@ export function WatchRoomPage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-cinema-bg text-zinc-100">
-      {/* Persistent hidden audio element so voice audio continues across mobile tab switches */}
-      <audio ref={voice.remoteAudioRef} autoPlay playsInline className="hidden" />
+      {/* Persistent hidden audio elements so voice audio from all peers continues across mobile tab switches */}
+      {voice.remoteVoiceStreams.map((item) => (
+        <RemoteVoiceAudio key={item.peerId} stream={item.stream} />
+      ))}
       {/* Top Bar */}
       <header className="sticky top-0 z-30 border-b border-cinema-border/70 bg-cinema-surface/90 backdrop-blur-xl">
         <div className="mx-auto flex h-14 sm:h-16 max-w-[1600px] items-center justify-between gap-2 px-3 sm:px-6">
@@ -437,7 +460,7 @@ export function WatchRoomPage() {
                   }`}
                 >
                   <Users className="h-3.5 w-3.5" />
-                  People ({room.participants.length}/2)
+                  People ({room.participants.length}/{maxParticipants})
                 </button>
               </div>
 
@@ -457,7 +480,7 @@ export function WatchRoomPage() {
                     onToggleGuestControl={(val) =>
                       updateSettings({ guestCanControlPlayback: val })
                     }
-                    onKickGuest={kickGuest}
+                    onKickGuest={(targetId) => kickGuest(targetId)}
                   />
                 )}
               </div>
@@ -495,7 +518,7 @@ export function WatchRoomPage() {
                 onToggleGuestControl={(val) =>
                   updateSettings({ guestCanControlPlayback: val })
                 }
-                onKickGuest={kickGuest}
+                onKickGuest={(targetId) => kickGuest(targetId)}
               />
             )}
           </section>
