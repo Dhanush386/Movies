@@ -13,8 +13,8 @@ function boostVideoSdpBitrate(sdp, qualityKey) {
   if (!sdp || qualityKey === 'saver') return sdp;
   const maxBitrate = QUALITY_BITRATE_MAP[qualityKey];
   const maxKbps = maxBitrate ? Math.round(maxBitrate / 1000) : 10000;
-  const startKbps = Math.min(Math.round(maxKbps * 0.6), 4000);
-  const minKbps = qualityKey === 'balanced' ? 1000 : 1800;
+  const startKbps = Math.min(Math.round(maxKbps * 0.5), 3000);
+  const minKbps = qualityKey === 'balanced' ? 500 : 800;
 
   const lines = sdp.split('\r\n');
   const out = [];
@@ -64,17 +64,21 @@ function preferHighQualityVideoCodecs(pc) {
     const capabilities = RTCRtpSender.getCapabilities('video');
     if (!capabilities?.codecs?.length) return;
 
-    // Prefer H.264 (hardware accelerated on Windows Chrome, Android, and iOS Safari) and VP9
-    const preferred = [];
+    // Prefer VP9 (sharpest at constrained bitrates) then H.264 (broad hardware support)
+    const vp9 = [];
+    const h264 = [];
     const fallback = [];
     for (const codec of capabilities.codecs) {
       const mime = codec.mimeType.toLowerCase();
-      if (mime === 'video/h264' || mime === 'video/vp9') {
-        preferred.push(codec);
+      if (mime === 'video/vp9') {
+        vp9.push(codec);
+      } else if (mime === 'video/h264') {
+        h264.push(codec);
       } else {
         fallback.push(codec);
       }
     }
+    const preferred = [...vp9, ...h264];
     if (preferred.length === 0) return;
 
     for (const transceiver of pc.getTransceivers()) {
