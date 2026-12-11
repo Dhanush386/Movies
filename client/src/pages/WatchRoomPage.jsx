@@ -140,6 +140,7 @@ export function WatchRoomPage() {
     iceServers,
     onlinePeers,
     localMovieReady: localMovie.ready,
+    remoteMovieReady: Boolean(room?.settings?.movieReady),
     movieTitle: localMovie.movieTitle,
     movieDuration: localMovie.duration,
     streamQuality,

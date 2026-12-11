@@ -41,6 +41,7 @@ export function useWebRtcStream({
   iceServers,
   onlinePeers = [],
   localMovieReady,
+  remoteMovieReady = false,
   movieTitle,
   movieDuration,
   streamQuality = 'balanced',
@@ -48,7 +49,11 @@ export function useWebRtcStream({
   guestVideoRef,
 }) {
   const [streamStatus, setStreamStatus] = useState(
-    role === ROLES.HOST ? STREAM_STATUS.IDLE : STREAM_STATUS.WAITING_FOR_HOST
+    role === ROLES.HOST
+      ? STREAM_STATUS.IDLE
+      : remoteMovieReady
+      ? STREAM_STATUS.CONNECTING
+      : STREAM_STATUS.WAITING_FOR_HOST
   );
   const [streamError, setStreamError] = useState('');
   const [hasRemoteStream, setHasRemoteStream] = useState(false);
@@ -176,6 +181,7 @@ export function useWebRtcStream({
 
         if (guestVideoRef.current) {
           guestVideoRef.current.srcObject = stream;
+          guestVideoRef.current.play().catch(() => {});
         }
         setHasRemoteStream(true);
         setStreamError('');
@@ -452,8 +458,12 @@ export function useWebRtcStream({
 
     const handleRequestOffer = ({ fromParticipantId }) => {
       if (role === ROLES.HOST && localMovieReady && fromParticipantId) {
+        const existing = peersRef.current.get(fromParticipantId);
+        const isAlreadyConnected =
+          existing?.pc?.connectionState === 'connected' ||
+          existing?.pc?.iceConnectionState === 'connected';
         startOfferToGuest(fromParticipantId, {
-          iceRestart: peersRef.current.has(fromParticipantId),
+          iceRestart: isAlreadyConnected,
         });
       }
     };
@@ -478,6 +488,36 @@ export function useWebRtcStream({
     socket,
     startOfferToGuest,
   ]);
+
+  // Guest: reflect Connecting when host already has a movie ready
+  useEffect(() => {
+    if (role !== ROLES.GUEST || hasRemoteStream) return;
+    if (remoteMovieReady && streamStatus === STREAM_STATUS.WAITING_FOR_HOST) {
+      setStreamStatus(STREAM_STATUS.CONNECTING);
+    }
+  }, [hasRemoteStream, remoteMovieReady, role, streamStatus]);
+
+  // Guest: automatically request the stream once WatchRoomPage listeners are mounted
+  // and retry every 3s until remote video/audio tracks arrive (prevents late-joiner race)
+  useEffect(() => {
+    if (role !== ROLES.GUEST || !socket || !hostId || hasRemoteStream) {
+      return undefined;
+    }
+
+    const sendRequest = () => {
+      socket.emit(SOCKET_EVENTS.WEBRTC_REQUEST_OFFER, {
+        targetParticipantId: hostId,
+      });
+    };
+
+    const initialTimer = setTimeout(sendRequest, 250);
+    const retryInterval = setInterval(sendRequest, 3000);
+
+    return () => {
+      clearTimeout(initialTimer);
+      clearInterval(retryInterval);
+    };
+  }, [hasRemoteStream, hostId, role, socket]);
 
   useEffect(() => {
     return () => {

@@ -245,8 +245,20 @@ export function VideoPlayer({
                 : 'Waiting for Host to Start Movie'}
             </p>
             <p className="mt-1 max-w-sm text-xs sm:text-sm text-zinc-400">
-              The movie will appear here as soon as the host selects a video file.
+              {streamStatus === STREAM_STATUS.CONNECTING
+                ? 'Negotiating peer-to-peer stream with the host.'
+                : 'The movie will appear here as soon as the host selects a video file.'}
             </p>
+            {streamStatus === STREAM_STATUS.CONNECTING && onRetryStream && (
+              <button
+                type="button"
+                onClick={onRetryStream}
+                className="btn-secondary mt-4 !px-4 !py-2 text-xs"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Reconnect Stream
+              </button>
+            )}
           </div>
         )}
 
