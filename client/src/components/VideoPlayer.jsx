@@ -9,6 +9,7 @@ import {
   RefreshCw,
   RotateCcw,
   RotateCw,
+  Scan,
   Volume2,
   VolumeX,
   WifiOff,
@@ -44,9 +45,12 @@ export function VideoPlayer({
   canControl,
 }) {
   const containerRef = useRef(null);
+  const hideControlsTimerRef = useRef(null);
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [showFsControls, setShowFsControls] = useState(true);
+  const [fillScreen, setFillScreen] = useState(false);
   const [guestStarted, setGuestStarted] = useState(false);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [buffering, setBuffering] = useState(false);
@@ -54,17 +58,40 @@ export function VideoPlayer({
   const isHost = role === ROLES.HOST;
   const activeVideoRef = isHost ? hostVideoRef : guestVideoRef;
 
+  const scheduleHideControls = () => {
+    if (hideControlsTimerRef.current) {
+      clearTimeout(hideControlsTimerRef.current);
+    }
+    setShowFsControls(true);
+    hideControlsTimerRef.current = setTimeout(() => {
+      setShowFsControls(false);
+    }, 3000);
+  };
+
   useEffect(() => {
     const handleFsChange = () => {
       const fsEl =
         document.fullscreenElement || document.webkitFullscreenElement || null;
-      setIsFullscreen(Boolean(fsEl));
+      const active = Boolean(fsEl);
+      setIsFullscreen(active);
+      if (active) {
+        scheduleHideControls();
+      } else {
+        if (hideControlsTimerRef.current) {
+          clearTimeout(hideControlsTimerRef.current);
+        }
+        setShowFsControls(true);
+        setFillScreen(false);
+      }
     };
     document.addEventListener('fullscreenchange', handleFsChange);
     document.addEventListener('webkitfullscreenchange', handleFsChange);
     return () => {
       document.removeEventListener('fullscreenchange', handleFsChange);
       document.removeEventListener('webkitfullscreenchange', handleFsChange);
+      if (hideControlsTimerRef.current) {
+        clearTimeout(hideControlsTimerRef.current);
+      }
     };
   }, []);
 
@@ -173,10 +200,29 @@ export function VideoPlayer({
   return (
     <div
       ref={containerRef}
-      className="flex flex-col overflow-hidden rounded-2xl border border-cinema-border bg-black shadow-cinema"
+      onMouseMove={() => isFullscreen && scheduleHideControls()}
+      onTouchStart={() => isFullscreen && scheduleHideControls()}
+      className={
+        isFullscreen
+          ? 'relative flex h-screen w-screen flex-col overflow-hidden bg-black'
+          : 'flex flex-col overflow-hidden rounded-2xl border border-cinema-border bg-black shadow-cinema'
+      }
     >
       {/* Video Viewport */}
-      <div className="relative aspect-video w-full bg-black flex items-center justify-center overflow-hidden">
+      <div
+        onClick={() => {
+          if (isFullscreen) {
+            if (showFsControls) {
+              setShowFsControls(false);
+            } else {
+              scheduleHideControls();
+            }
+          }
+        }}
+        className={`relative w-full bg-black flex items-center justify-center overflow-hidden ${
+          isFullscreen ? 'h-full flex-1' : 'aspect-video'
+        }`}
+      >
         {isHost ? (
           <video
             ref={hostVideoRef}
@@ -191,7 +237,9 @@ export function VideoPlayer({
             onPlaying={() => setBuffering(false)}
             onPlay={playback.onHostNativePlay}
             onPause={playback.onHostNativePause}
-            className="h-full w-full object-contain"
+            className={`h-full w-full ${
+              isFullscreen && fillScreen ? 'object-cover' : 'object-contain'
+            }`}
           />
         ) : (
           <video
@@ -204,12 +252,18 @@ export function VideoPlayer({
               setBuffering(false);
               setAutoplayBlocked(false);
             }}
-            className="h-full w-full object-contain"
+            className={`h-full w-full ${
+              isFullscreen && fillScreen ? 'object-cover' : 'object-contain'
+            }`}
           />
         )}
 
         {/* Top-left Stream Status Badge */}
-        <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-2">
+        <div
+          className={`pointer-events-none absolute left-3 top-3 flex items-center gap-2 transition-opacity duration-300 ${
+            isFullscreen && !showFsControls ? 'opacity-0' : 'opacity-100'
+          }`}
+        >
           <span
             className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium backdrop-blur-md ${badge.color}`}
           >
@@ -331,7 +385,21 @@ export function VideoPlayer({
       </div>
 
       {/* Player Controls Bar */}
-      <div className="border-t border-cinema-border/70 bg-cinema-surface/95 px-3 py-3 sm:px-4">
+      <div
+        onClick={(e) => {
+          e.stopPropagation();
+          if (isFullscreen) scheduleHideControls();
+        }}
+        className={
+          isFullscreen
+            ? `absolute inset-x-0 bottom-0 z-30 bg-gradient-to-t from-black/95 via-black/75 to-transparent px-4 pt-8 pb-4 transition-opacity duration-300 ${
+                showFsControls
+                  ? 'opacity-100 pointer-events-auto'
+                  : 'opacity-0 pointer-events-none'
+              }`
+            : 'border-t border-cinema-border/70 bg-cinema-surface/95 px-3 py-3 sm:px-4'
+        }
+      >
         {/* Title & Sync Info */}
         <div className="mb-2 flex items-center justify-between gap-2">
           <p className="truncate text-xs font-semibold text-zinc-200 sm:text-sm">
@@ -460,6 +528,24 @@ export function VideoPlayer({
               <option value={1.25}>1.25x</option>
               <option value={1.5}>1.5x</option>
             </select>
+
+            {/* Fit / Fill Toggle in Fullscreen */}
+            {isFullscreen && (
+              <button
+                type="button"
+                onClick={() => setFillScreen((prev) => !prev)}
+                aria-label={fillScreen ? 'Fit video to screen' : 'Fill screen'}
+                title={fillScreen ? 'Fit video' : 'Zoom to fill screen'}
+                className={`flex h-10 items-center gap-1 rounded-xl border px-2.5 text-xs font-medium transition ${
+                  fillScreen
+                    ? 'border-violet-500 bg-violet-600/30 text-violet-200'
+                    : 'border-cinema-border bg-cinema-elevated text-zinc-200 hover:border-violet-500/50'
+                }`}
+              >
+                <Scan className="h-3.5 w-3.5" />
+                <span>{fillScreen ? 'Fit' : 'Fill'}</span>
+              </button>
+            )}
 
             {/* Fullscreen */}
             <button
