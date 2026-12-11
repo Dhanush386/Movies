@@ -16,6 +16,7 @@ export function getIceServersForParticipant(roomCode, participantId) {
   if (config.stunUrlSecondary && config.stunUrlSecondary !== config.stunUrl) {
     iceServers.push({ urls: config.stunUrlSecondary });
   }
+  iceServers.push({ urls: 'stun:stun.cloudflare.com:3478' });
 
   const turnUrls = config.turnUrl
     .split(',')

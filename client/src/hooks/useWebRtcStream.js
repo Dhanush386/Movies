@@ -109,8 +109,8 @@ async function applyVideoBitrateCap(pc, qualityKey) {
       } else {
         delete params.encodings[0].maxBitrate;
       }
-      // Keep crisp resolution instead of downscaling to 360p/480p on brief network dips
-      if (qualityKey !== 'saver') {
+      // Only lock full resolution in Full HD mode; Balanced lets WebRTC avoid macroblock blur on slow relays
+      if (qualityKey === 'fullhd') {
         params.degradationPreference = 'maintain-resolution';
       } else {
         params.degradationPreference = 'balanced';

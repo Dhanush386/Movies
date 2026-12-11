@@ -32,9 +32,9 @@ export function captureVideoElementStream(videoElement) {
   }
   let stream = null;
   if (typeof videoElement.captureStream === 'function') {
-    stream = videoElement.captureStream(30);
+    stream = videoElement.captureStream(24);
   } else if (typeof videoElement.mozCaptureStream === 'function') {
-    stream = videoElement.mozCaptureStream(30);
+    stream = videoElement.mozCaptureStream(24);
   } else {
     throw new Error(
       'Your browser does not support video.captureStream(). Please use Google Chrome or Edge on a desktop/laptop to host.'
