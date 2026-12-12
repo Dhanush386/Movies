@@ -47,6 +47,7 @@ export function VideoPlayer({
 }) {
   const containerRef = useRef(null);
   const hideControlsTimerRef = useRef(null);
+  const bufferingTimerRef = useRef(null);
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -59,6 +60,28 @@ export function VideoPlayer({
 
   const isHost = role === ROLES.HOST;
   const activeVideoRef = isHost ? hostVideoRef : guestVideoRef;
+
+  const startBufferingDelayed = () => {
+    if (!playback.isPlaying) return;
+    if (bufferingTimerRef.current) clearTimeout(bufferingTimerRef.current);
+    bufferingTimerRef.current = setTimeout(() => {
+      setBuffering(true);
+    }, 600);
+  };
+
+  const stopBuffering = () => {
+    if (bufferingTimerRef.current) {
+      clearTimeout(bufferingTimerRef.current);
+      bufferingTimerRef.current = null;
+    }
+    if (buffering) setBuffering(false);
+  };
+
+  useEffect(() => {
+    if (!playback.isPlaying) {
+      stopBuffering();
+    }
+  }, [playback.isPlaying]);
 
   const scheduleHideControls = () => {
     if (hideControlsTimerRef.current) {
@@ -93,6 +116,9 @@ export function VideoPlayer({
       document.removeEventListener('webkitfullscreenchange', handleFsChange);
       if (hideControlsTimerRef.current) {
         clearTimeout(hideControlsTimerRef.current);
+      }
+      if (bufferingTimerRef.current) {
+        clearTimeout(bufferingTimerRef.current);
       }
     };
   }, []);
@@ -234,21 +260,21 @@ export function VideoPlayer({
             onLoadedMetadata={mediaHandlers.onLoadedMetadata}
             onLoadedData={mediaHandlers.onLoadedData}
             onCanPlay={() => {
-              setBuffering(false);
+              stopBuffering();
               mediaHandlers.onCanPlay?.();
             }}
-            onCanPlayThrough={() => setBuffering(false)}
-            onSeeked={() => setBuffering(false)}
-            onTimeUpdate={() => buffering && setBuffering(false)}
+            onCanPlayThrough={stopBuffering}
+            onSeeked={stopBuffering}
+            onTimeUpdate={stopBuffering}
             onError={() => {
-              setBuffering(false);
+              stopBuffering();
               mediaHandlers.onError?.();
             }}
-            onWaiting={() => setBuffering(true)}
-            onPlaying={() => setBuffering(false)}
+            onWaiting={startBufferingDelayed}
+            onPlaying={stopBuffering}
             onPlay={playback.onHostNativePlay}
             onPause={() => {
-              setBuffering(false);
+              stopBuffering();
               playback.onHostNativePause?.();
             }}
             className={`h-full w-full ${
@@ -273,12 +299,12 @@ export function VideoPlayer({
                 setVideoRes(`${v.videoHeight}p`);
               }
             }}
-            onWaiting={() => setBuffering(true)}
-            onCanPlay={() => setBuffering(false)}
-            onTimeUpdate={() => buffering && setBuffering(false)}
-            onPause={() => setBuffering(false)}
+            onWaiting={startBufferingDelayed}
+            onCanPlay={stopBuffering}
+            onTimeUpdate={stopBuffering}
+            onPause={stopBuffering}
             onPlaying={() => {
-              setBuffering(false);
+              stopBuffering();
               setAutoplayBlocked(false);
             }}
             className={`h-full w-full ${
@@ -387,7 +413,8 @@ export function VideoPlayer({
         )}
 
         {/* Buffering / Reconnecting Indicator */}
-        {(buffering || streamStatus === STREAM_STATUS.RECONNECTING) &&
+        {((buffering && playback.isPlaying) ||
+          streamStatus === STREAM_STATUS.RECONNECTING) &&
           (isHost ? Boolean(objectUrl) : hasRemoteStream) && (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/35">
               <div className="flex items-center gap-2 rounded-full bg-black/80 px-4 py-2 text-xs font-medium text-white backdrop-blur-md">

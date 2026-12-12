@@ -12,9 +12,10 @@ const QUALITY_BITRATE_MAP = {
 function boostVideoSdpBitrate(sdp, qualityKey) {
   if (!sdp || qualityKey === 'saver') return sdp;
   const maxBitrate = QUALITY_BITRATE_MAP[qualityKey];
-  const maxKbps = maxBitrate ? Math.round(maxBitrate / 1000) : 10000;
-  const startKbps = Math.min(Math.round(maxKbps * 0.5), 3000);
-  const minKbps = qualityKey === 'balanced' ? 500 : 800;
+  const maxKbps = maxBitrate ? Math.round(maxBitrate / 1000) : 8000;
+  const startKbps = Math.min(Math.round(maxKbps * 0.4), 1800);
+  // Keep min bitrate low (250 kbps) so slow relays never drop packets or stall
+  const minKbps = 250;
 
   const lines = sdp.split('\r\n');
   const out = [];
@@ -256,6 +257,18 @@ export function useWebRtcStream({
       };
 
       pc.ontrack = (event) => {
+        // Give movie playback a 600ms receiver jitter buffer to prevent micro-stutters/buffering
+        try {
+          if (event.receiver && 'playoutDelayHint' in event.receiver) {
+            event.receiver.playoutDelayHint = 0.6;
+          }
+          if (event.receiver && 'jitterBufferTarget' in event.receiver) {
+            event.receiver.jitterBufferTarget = 600;
+          }
+        } catch {
+          // Ignore browsers that disallow receiver buffer hints
+        }
+
         let stream = event.streams && event.streams[0];
         if (!stream) {
           if (!remoteStreamRef.current) {
@@ -677,6 +690,31 @@ export function useWebRtcStream({
         }
         lastBytes = bytes;
         lastTs = ts;
+
+        // Auto-adapt Host encoder on slow TURN relays (< 900 kbps) to prevent packet stalls & buffering
+        if (role === ROLES.HOST && route === 'TURN Relay' && kbps !== null && kbps > 0 && kbps < 900) {
+          for (const sender of firstEntry.pc.getSenders()) {
+            if (sender.track?.kind === 'video') {
+              try {
+                const params = sender.getParameters();
+                if (params.encodings?.[0]) {
+                  const targetCap = Math.max(450_000, Math.round(kbps * 1000 * 0.95));
+                  if (
+                    !params.encodings[0].maxBitrate ||
+                    params.encodings[0].maxBitrate > targetCap * 1.35
+                  ) {
+                    params.encodings[0].maxBitrate = targetCap;
+                    params.encodings[0].scaleResolutionDownBy = kbps < 550 ? 1.5 : 1.0;
+                    params.degradationPreference = 'balanced';
+                    sender.setParameters(params).catch(() => {});
+                  }
+                }
+              } catch {
+                // Ignore
+              }
+            }
+          }
+        }
 
         setStreamStats({ width, height, kbps, route });
       } catch {
