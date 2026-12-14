@@ -119,7 +119,8 @@ export function createVercelApiApp({ roomService = null } = {}) {
     try {
       const summary = await req.roomService.getMonthlyUsage(
         req.user.id,
-        req.deviceContext
+        req.deviceContext,
+        req.user.email
       );
       return res.status(200).json({
         ok: true,
@@ -465,6 +466,7 @@ export function createVercelApiApp({ roomService = null } = {}) {
       const result = await req.roomService.createRoom(nameCheck.value, {
         maxParticipants: maxCheck.value,
         userId: req.user.id,
+        userEmail: req.user.email,
         deviceContext: req.deviceContext,
       });
       if (result.error) {
@@ -494,6 +496,7 @@ export function createVercelApiApp({ roomService = null } = {}) {
         req.body?.participantToken || null,
         {
           userId: req.user.id,
+          userEmail: req.user.email,
           deviceContext: req.deviceContext,
         }
       );
@@ -622,6 +625,7 @@ export function createVercelApiApp({ roomService = null } = {}) {
         validation.value,
         {
           userId: req.user.id,
+          userEmail: req.user.email,
           deviceContext: req.deviceContext,
         }
       );

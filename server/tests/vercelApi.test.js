@@ -140,6 +140,7 @@ const USERS_BY_TOKEN = {
   'token-guest-1': { id: '22222222-2222-2222-2222-222222222222', email: 'guest1@gmail.com' },
   'token-guest-2': { id: '33333333-3333-3333-3333-333333333333', email: 'guest2@gmail.com' },
   'token-alt-gmail': { id: '44444444-4444-4444-4444-444444444444', email: 'secondgmail@gmail.com' },
+  'token-admin': { id: '55555555-5555-5555-5555-555555555555', email: 'dhanush74244@gmail.com' },
 };
 
 describe('Vercel Serverless API (/api/*) + Auth + 3-Movie Quota + Paid Credits + Device Protection', () => {
@@ -374,6 +375,21 @@ describe('Vercel Serverless API (/api/*) + Auth + 3-Movie Quota + Paid Credits +
       .send({ roomCode: fourthRoom.body.room.code, displayName: 'Sam' });
     expect(paidJoinRes.status).toBe(200);
     expect(paidJoinRes.body.usage.extraCredits).toBe(4);
+
+    // 6. Unlimited admin (dhanush74244@gmail.com) bypasses both account and device limits
+    const adminUsage = await request(app)
+      .get('/api/account/usage')
+      .set('Authorization', 'Bearer token-admin')
+      .set(phoneDeviceHeaders);
+    expect(adminUsage.status).toBe(200);
+    expect(adminUsage.body.usage.isUnlimited).toBe(true);
+
+    const adminRoom = await request(app)
+      .post('/api/rooms/create')
+      .set('Authorization', 'Bearer token-admin')
+      .set(phoneDeviceHeaders)
+      .send({ displayName: 'Dhanush' });
+    expect(adminRoom.status).toBe(201);
   });
 
   it('validates empty fields, invalid inputs, duplicate names, and malformed JSON cleanly', async () => {

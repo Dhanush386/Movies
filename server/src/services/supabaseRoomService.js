@@ -7,6 +7,7 @@ import {
   ROLES,
   STREAM_STATUS,
 } from '../../../shared/events.js';
+import { getConfig } from '../config/env.js';
 import { resolveIceServersForParticipant } from '../config/iceServers.js';
 import { generateSecureToken, generateUniqueRoomCode } from '../utils/roomCode.js';
 
@@ -200,9 +201,16 @@ export class SupabaseRoomService {
     };
   }
 
-  async getMonthlyUsage(userId, deviceContext = {}) {
+  isAdminUnlimitedEmail(userEmail) {
+    if (!userEmail || typeof userEmail !== 'string') return false;
+    const { unlimitedEmails } = getConfig();
+    return unlimitedEmails.includes(userEmail.trim().toLowerCase());
+  }
+
+  async getMonthlyUsage(userId, deviceContext = {}, userEmail = '') {
     const { monthKey, resetsAt } = this.getMonthWindow();
     const limit = QUOTA_LIMITS.FREE_MOVIES_PER_MONTH;
+    const adminUnlimited = this.isAdminUnlimitedEmail(userEmail);
 
     const [{ data: userRow, error: uErr }, credits] = await Promise.all([
       this.db
@@ -238,7 +246,8 @@ export class SupabaseRoomService {
     );
     const moviesUsed = Math.max(userUsed, deviceUsed);
     const freeRemaining = Math.max(0, limit - moviesUsed);
-    const moviesRemaining = credits.isUnlimited
+    const effectiveUnlimited = adminUnlimited || credits.isUnlimited;
+    const moviesRemaining = effectiveUnlimited
       ? 999
       : freeRemaining + credits.extraCredits;
 
@@ -249,7 +258,7 @@ export class SupabaseRoomService {
       freeRemaining,
       extraCredits: credits.extraCredits,
       unlimitedUntil: credits.unlimitedUntil,
-      isUnlimited: credits.isUnlimited,
+      isUnlimited: effectiveUnlimited,
       moviesRemaining,
       userUsed,
       deviceUsed,
@@ -260,8 +269,8 @@ export class SupabaseRoomService {
     };
   }
 
-  async assertQuotaAvailable(userId, deviceContext = {}, watchKey = null) {
-    const summary = await this.getMonthlyUsage(userId, deviceContext);
+  async assertQuotaAvailable(userId, deviceContext = {}, watchKey = null, userEmail = '') {
+    const summary = await this.getMonthlyUsage(userId, deviceContext, userEmail);
     const { userRow, deviceRows, limit, moviesUsed, extraCredits, isUnlimited } = summary;
 
     if (watchKey) {
@@ -314,8 +323,13 @@ export class SupabaseRoomService {
     };
   }
 
-  async consumeMovieQuota(userId, watchKey, deviceContext = {}) {
-    const check = await this.assertQuotaAvailable(userId, deviceContext, watchKey);
+  async consumeMovieQuota(userId, watchKey, deviceContext = {}, userEmail = '') {
+    const check = await this.assertQuotaAvailable(
+      userId,
+      deviceContext,
+      watchKey,
+      userEmail
+    );
     if (!check.ok) return check;
     if (check.alreadyCounted) {
       return { ok: true, usage: check.usage };
@@ -358,7 +372,7 @@ export class SupabaseRoomService {
         if (error) throw error;
       }
 
-      const updatedSummary = await this.getMonthlyUsage(userId, deviceContext);
+      const updatedSummary = await this.getMonthlyUsage(userId, deviceContext, userEmail);
       return { ok: true, usage: this.formatUsagePublic(updatedSummary) };
     }
 
@@ -589,7 +603,9 @@ export class SupabaseRoomService {
     if (options.userId) {
       const check = await this.assertQuotaAvailable(
         options.userId,
-        options.deviceContext
+        options.deviceContext,
+        null,
+        options.userEmail
       );
       if (!check.ok) {
         return {
@@ -727,7 +743,8 @@ export class SupabaseRoomService {
       const quotaResult = await this.consumeMovieQuota(
         options.userId,
         `room:${code}`,
-        options.deviceContext
+        options.deviceContext,
+        options.userEmail
       );
       if (!quotaResult.ok) {
         return {
@@ -871,7 +888,8 @@ export class SupabaseRoomService {
       const quotaResult = await this.consumeMovieQuota(
         options.userId,
         `host:${code}:${movieTag}`,
-        options.deviceContext
+        options.deviceContext,
+        options.userEmail
       );
       if (!quotaResult.ok) {
         return {
