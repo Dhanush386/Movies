@@ -1,22 +1,28 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowRight,
   Check,
   Copy,
+  CreditCard,
   Film,
   Loader2,
   Share2,
   Sparkles,
 } from 'lucide-react';
 import { Navbar } from '../components/Navbar';
+import { UpgradeModal } from '../components/UpgradeModal';
 import { useAuth } from '../context/AuthContext';
 import { useWatchParty } from '../context/WatchPartyContext';
+import { getSupabaseClient } from '../services/supabaseClient';
+import { getServerBaseUrl } from '../services/socket';
+import { getDeviceHeaders } from '../utils/deviceIdentity';
 
 export function CreateRoomPage() {
   const navigate = useNavigate();
-  const { authEnabled, usage, fetchUsage } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { authEnabled, usage, fetchUsage, updateUsage } = useAuth();
   const { createRoom, room, socketConnected } = useWatchParty();
 
   const quotaExhausted = authEnabled && usage.moviesRemaining <= 0;
@@ -25,8 +31,46 @@ export function CreateRoomPage() {
   const [maxParticipants, setMaxParticipants] = useState(6);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState('');
+  const [paymentNotice, setPaymentNotice] = useState('');
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+
+  // Verify Stripe Checkout return session if redirected back from Stripe
+  useEffect(() => {
+    const status = searchParams.get('payment_status');
+    const sessionId = searchParams.get('session_id');
+    if (!authEnabled || status !== 'success' || !sessionId) return;
+
+    (async () => {
+      try {
+        const supabase = getSupabaseClient();
+        const token = (await supabase?.auth.getSession())?.data?.session?.access_token;
+        if (!token) return;
+        const deviceHeaders = await getDeviceHeaders();
+        const base = getServerBaseUrl();
+        const res = await fetch(`${base}/api/billing/verify-stripe-session`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+            ...deviceHeaders,
+          },
+          body: JSON.stringify({ sessionId }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok) {
+          if (data.usage) updateUsage(data.usage);
+          else await fetchUsage();
+          setPaymentNotice('Payment verified! Extra movie passes are now active on your account.');
+        }
+      } catch {
+        // Ignore
+      } finally {
+        setSearchParams({}, { replace: true });
+      }
+    })();
+  }, [authEnabled, fetchUsage, searchParams, setSearchParams, updateUsage]);
 
   const createdRoom = room?.code ? room : null;
 
@@ -115,29 +159,60 @@ export function CreateRoomPage() {
               </div>
 
               <form onSubmit={handleSubmit} className="space-y-5">
+                {paymentNotice && (
+                  <div
+                    role="status"
+                    className="flex items-start gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-sm text-emerald-300"
+                  >
+                    <Check className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>{paymentNotice}</span>
+                  </div>
+                )}
+
                 {authEnabled && (
                   <div className="rounded-xl border border-cinema-border bg-cinema-bg/70 p-3.5">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-medium text-zinc-300">
-                        Monthly Free Plan
+                        {usage.isUnlimited
+                          ? 'Unlimited Pass Active'
+                          : usage.extraCredits > 0
+                          ? `Free + ${usage.extraCredits} Extra Passes`
+                          : 'Monthly Free Plan'}
                       </span>
                       <span
                         className={`font-semibold ${
                           quotaExhausted ? 'text-red-300' : 'text-violet-300'
                         }`}
                       >
-                        {usage.moviesRemaining} of {usage.limit} movies left
+                        {usage.isUnlimited
+                          ? 'Unlimited'
+                          : `${usage.moviesRemaining} movies left`}
                       </span>
                     </div>
-                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-cinema-elevated">
-                      <div
-                        className={`h-full rounded-full transition-all ${
-                          quotaExhausted ? 'bg-red-500' : 'bg-violet-500'
-                        }`}
-                        style={{
-                          width: `${Math.min(100, (usage.moviesUsed / usage.limit) * 100)}%`,
-                        }}
-                      />
+                    {!usage.isUnlimited && (
+                      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-cinema-elevated">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            quotaExhausted ? 'bg-red-500' : 'bg-violet-500'
+                          }`}
+                          style={{
+                            width: `${Math.min(100, (usage.moviesUsed / usage.limit) * 100)}%`,
+                          }}
+                        />
+                      </div>
+                    )}
+                    <div className="mt-2.5 flex items-center justify-between text-[11px] text-zinc-400">
+                      <span>
+                        Free used: {usage.moviesUsed}/{usage.limit} this month
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setUpgradeOpen(true)}
+                        className="inline-flex items-center gap-1 font-semibold text-violet-300 hover:text-violet-200"
+                      >
+                        <CreditCard className="h-3 w-3" />
+                        Buy Extra Passes
+                      </button>
                     </div>
                   </div>
                 )}
@@ -200,13 +275,23 @@ export function CreateRoomPage() {
                 {quotaExhausted && (
                   <div
                     role="alert"
-                    className="flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 p-3.5 text-sm text-red-300"
+                    className="flex flex-col gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 p-3.5 text-sm text-red-300"
                   >
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                    <span>
-                      Monthly free limit reached ({usage.limit}/{usage.limit} movies used on
-                      this account or device). Quota resets next month.
-                    </span>
+                    <div className="flex items-start gap-2.5">
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <span>
+                        Monthly free limit reached ({usage.limit}/{usage.limit} movies used
+                        on this account or device). Buy extra movie passes to keep watching!
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setUpgradeOpen(true)}
+                      className="btn-primary !py-2 text-xs self-start"
+                    >
+                      <CreditCard className="h-3.5 w-3.5" />
+                      Get Extra Movies (from ₹49)
+                    </button>
                   </div>
                 )}
 
@@ -318,6 +403,7 @@ export function CreateRoomPage() {
           )}
         </div>
       </main>
+      <UpgradeModal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
     </div>
   );
 }

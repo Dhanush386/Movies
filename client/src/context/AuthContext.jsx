@@ -17,6 +17,10 @@ export function AuthProvider({ children }) {
   const [usage, setUsage] = useState({
     limit: QUOTA_LIMITS.FREE_MOVIES_PER_MONTH,
     moviesUsed: 0,
+    freeRemaining: QUOTA_LIMITS.FREE_MOVIES_PER_MONTH,
+    extraCredits: 0,
+    isUnlimited: false,
+    unlimitedUntil: null,
     moviesRemaining: QUOTA_LIMITS.FREE_MOVIES_PER_MONTH,
     monthKey: '',
     resetsAt: '',
@@ -87,6 +91,10 @@ export function AuthProvider({ children }) {
         setUsage({
           limit: QUOTA_LIMITS.FREE_MOVIES_PER_MONTH,
           moviesUsed: 0,
+          freeRemaining: QUOTA_LIMITS.FREE_MOVIES_PER_MONTH,
+          extraCredits: 0,
+          isUnlimited: false,
+          unlimitedUntil: null,
           moviesRemaining: QUOTA_LIMITS.FREE_MOVIES_PER_MONTH,
           monthKey: '',
           resetsAt: '',

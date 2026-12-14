@@ -46,7 +46,16 @@ const mockAuthState = {
   user: null,
   session: null,
   loading: false,
-  usage: { limit: 5, moviesUsed: 0, moviesRemaining: 5, monthKey: '', resetsAt: '' },
+  usage: {
+    limit: 3,
+    moviesUsed: 0,
+    freeRemaining: 3,
+    extraCredits: 0,
+    isUnlimited: false,
+    moviesRemaining: 3,
+    monthKey: '',
+    resetsAt: '',
+  },
   usageLoading: false,
   fetchUsage: vi.fn(),
   updateUsage: vi.fn(),
@@ -78,9 +87,12 @@ describe('CineSync Frontend Component Tests', () => {
     mockAuthState.authEnabled = false;
     mockAuthState.user = null;
     mockAuthState.usage = {
-      limit: 5,
+      limit: 3,
       moviesUsed: 0,
-      moviesRemaining: 5,
+      freeRemaining: 3,
+      extraCredits: 0,
+      isUnlimited: false,
+      moviesRemaining: 3,
       monthKey: '',
       resetsAt: '',
     };
@@ -291,7 +303,7 @@ describe('CineSync Frontend Component Tests', () => {
     expect(screen.getAllByText(/Watchers \(2\/6\)/i).length).toBeGreaterThan(0);
   });
 
-  it('renders LoginPage with 5 free movies/month badge, validation, and Sign Up toggle', async () => {
+  it('renders LoginPage with 3 free movies/month badge, validation, and Sign Up toggle', async () => {
     mockAuthState.authEnabled = true;
     mockSignIn.mockResolvedValueOnce({ user: { id: 'u1', email: 'test@gmail.com' } });
 
@@ -301,7 +313,7 @@ describe('CineSync Frontend Component Tests', () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByText(/5 movies\/month/i)).toBeInTheDocument();
+    expect(screen.getByText(/3 movies\/month/i)).toBeInTheDocument();
     const submitSignIn = () =>
       screen.getAllByRole('button', { name: /^Sign In$/i })[1];
 
@@ -326,12 +338,15 @@ describe('CineSync Frontend Component Tests', () => {
     ).toBeInTheDocument();
   });
 
-  it('disables CreateRoomPage when monthly 5-movie limit is reached', () => {
+  it('disables CreateRoomPage when monthly 3-movie limit is reached and offers upgrade CTA', () => {
     mockAuthState.authEnabled = true;
     mockAuthState.user = { id: 'u1', email: 'test@gmail.com' };
     mockAuthState.usage = {
-      limit: 5,
-      moviesUsed: 5,
+      limit: 3,
+      moviesUsed: 3,
+      freeRemaining: 0,
+      extraCredits: 0,
+      isUnlimited: false,
       moviesRemaining: 0,
       monthKey: '2026-12',
       resetsAt: '',
@@ -343,7 +358,10 @@ describe('CineSync Frontend Component Tests', () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByRole('alert')).toHaveTextContent(/5\/5 movies used/i);
+    expect(screen.getByRole('alert')).toHaveTextContent(/3\/3 movies used/i);
+    expect(
+      screen.getByRole('button', { name: /Get Extra Movies/i })
+    ).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: /Generate Private Room/i })
     ).toBeDisabled();

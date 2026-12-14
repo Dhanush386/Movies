@@ -1,11 +1,12 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import crypto from 'node:crypto';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import request from 'supertest';
 import { createVercelApiApp } from '../src/vercel/apiApp.js';
 import { SupabaseRoomService } from '../src/services/supabaseRoomService.js';
 
 /**
  * Lightweight in-memory Supabase client stub to verify all Vercel /api/* endpoints,
- * Supabase Auth verification, 5-movie/month quota, and same-device multi-Gmail protection.
+ * Supabase Auth verification, 3-movie/month quota, device protection, and paid movie passes.
  */
 function createInMemorySupabaseStub() {
   const tables = {
@@ -14,6 +15,8 @@ function createInMemorySupabaseStub() {
     cinesync_messages: [],
     cinesync_monthly_usage: [],
     cinesync_device_usage: [],
+    cinesync_user_credits: [],
+    cinesync_payments: [],
   };
 
   function makeBuilder(tableName) {
@@ -139,9 +142,10 @@ const USERS_BY_TOKEN = {
   'token-alt-gmail': { id: '44444444-4444-4444-4444-444444444444', email: 'secondgmail@gmail.com' },
 };
 
-describe('Vercel Serverless API (/api/*) + Auth + 5-Movie Quota + Device Protection', () => {
+describe('Vercel Serverless API (/api/*) + Auth + 3-Movie Quota + Paid Credits + Device Protection', () => {
   let app;
   let broadcasts;
+  let roomService;
 
   beforeEach(() => {
     broadcasts = [];
@@ -154,12 +158,17 @@ describe('Vercel Serverless API (/api/*) + Auth + 5-Movie Quota + Device Protect
       if (!user) return { error: 'Unauthorized', status: 401 };
       return { user };
     });
-    const roomService = new SupabaseRoomService({
+    roomService = new SupabaseRoomService({
       client: stubClient,
       broadcaster,
       authVerifier,
     });
     app = createVercelApiApp({ roomService });
+  });
+
+  afterEach(() => {
+    delete process.env.RAZORPAY_KEY_ID;
+    delete process.env.RAZORPAY_KEY_SECRET;
   });
 
   it('rejects unauthenticated requests and handles full room lifecycle', async () => {
@@ -247,23 +256,21 @@ describe('Vercel Serverless API (/api/*) + Auth + 5-Movie Quota + Device Protect
     expect(closeRes.status).toBe(200);
   });
 
-  it('enforces 5 free movies/month per user AND blocks switching Gmail accounts on the same device', async () => {
+  it('enforces 3 free movies/month per user & device, blocks extra Gmail on same device, and unlocks via verified paid passes', async () => {
     const phoneDeviceHeaders = {
       'X-Device-Id': '1234567890abcdef1234567890abcdef',
       'X-Device-Fingerprint': 'fedcba0987654321fedcba0987654321',
       'X-Device-Label': 'Android Chrome',
     };
 
-    // Host creates 5 rooms and guest watches 5 different rooms on phoneDeviceHeaders
-    const roomCodes = [];
-    for (let i = 0; i < 5; i += 1) {
+    // Host creates 3 rooms and guest watches 3 different rooms on phoneDeviceHeaders
+    for (let i = 0; i < 3; i += 1) {
       const createRes = await request(app)
         .post('/api/rooms/create')
         .set('Authorization', 'Bearer token-host')
         .set('X-Device-Id', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
         .send({ displayName: 'Host', maxParticipants: 4 });
       expect(createRes.status).toBe(201);
-      roomCodes.push(createRes.body.room.code);
 
       const joinRes = await request(app)
         .post('/api/rooms/join')
@@ -272,23 +279,23 @@ describe('Vercel Serverless API (/api/*) + Auth + 5-Movie Quota + Device Protect
         .send({ roomCode: createRes.body.room.code, displayName: 'Sam' });
       expect(joinRes.status).toBe(200);
       expect(joinRes.body.usage.moviesUsed).toBe(i + 1);
-      expect(joinRes.body.usage.moviesRemaining).toBe(5 - (i + 1));
+      expect(joinRes.body.usage.moviesRemaining).toBe(3 - (i + 1));
     }
 
-    // Create a 6th room using another host
-    const sixthRoom = await request(app)
+    // Create a 4th room using another host
+    const fourthRoom = await request(app)
       .post('/api/rooms/create')
       .set('Authorization', 'Bearer token-guest-2')
       .set('X-Device-Id', 'cccccccccccccccccccccccccccccccc')
       .send({ displayName: 'Host2' });
-    expect(sixthRoom.status).toBe(201);
+    expect(fourthRoom.status).toBe(201);
 
-    // 1. Same Gmail (token-guest-1) is blocked at 6th movie
+    // 1. Same Gmail (token-guest-1) is blocked at 4th movie
     const blockedSameAccount = await request(app)
       .post('/api/rooms/join')
       .set('Authorization', 'Bearer token-guest-1')
       .set(phoneDeviceHeaders)
-      .send({ roomCode: sixthRoom.body.room.code, displayName: 'Sam' });
+      .send({ roomCode: fourthRoom.body.room.code, displayName: 'Sam' });
     expect(blockedSameAccount.status).toBe(403);
     expect(blockedSameAccount.body.code).toBe('QUOTA_EXCEEDED');
 
@@ -297,7 +304,7 @@ describe('Vercel Serverless API (/api/*) + Auth + 5-Movie Quota + Device Protect
       .post('/api/rooms/join')
       .set('Authorization', 'Bearer token-alt-gmail')
       .set(phoneDeviceHeaders)
-      .send({ roomCode: sixthRoom.body.room.code, displayName: 'AltSam' });
+      .send({ roomCode: fourthRoom.body.room.code, displayName: 'AltSam' });
     expect(blockedAltGmailSameDevice.status).toBe(403);
     expect(blockedAltGmailSameDevice.body.code).toBe('DEVICE_QUOTA_EXCEEDED');
 
@@ -306,9 +313,67 @@ describe('Vercel Serverless API (/api/*) + Auth + 5-Movie Quota + Device Protect
       .post('/api/rooms/join')
       .set('Authorization', 'Bearer token-alt-gmail')
       .set('X-Device-Fingerprint', phoneDeviceHeaders['X-Device-Fingerprint'])
-      .send({ roomCode: sixthRoom.body.room.code, displayName: 'IncognitoSam' });
+      .send({ roomCode: fourthRoom.body.room.code, displayName: 'IncognitoSam' });
     expect(blockedIncognito.status).toBe(403);
     expect(blockedIncognito.body.code).toBe('DEVICE_QUOTA_EXCEEDED');
+
+    // 4. Verify Razorpay payment grants 5 extra passes and rejects bad signature & duplicate payment
+    process.env.RAZORPAY_KEY_ID = 'rzp_test_123';
+    process.env.RAZORPAY_KEY_SECRET = 'rzp_secret_xyz';
+
+    const badSigRes = await request(app)
+      .post('/api/billing/verify-razorpay')
+      .set('Authorization', 'Bearer token-guest-1')
+      .send({
+        orderId: 'order_1',
+        paymentId: 'pay_1',
+        signature: 'wrong_sig',
+        planId: 'pack_5',
+      });
+    expect(badSigRes.status).toBe(400);
+
+    const validSig = crypto
+      .createHmac('sha256', 'rzp_secret_xyz')
+      .update('order_1|pay_1')
+      .digest('hex');
+
+    const verifyPayRes = await request(app)
+      .post('/api/billing/verify-razorpay')
+      .set('Authorization', 'Bearer token-guest-1')
+      .set(phoneDeviceHeaders)
+      .send({
+        orderId: 'order_1',
+        paymentId: 'pay_1',
+        signature: validSig,
+        planId: 'pack_5',
+      });
+    expect(verifyPayRes.status).toBe(200);
+    expect(verifyPayRes.body.usage.extraCredits).toBe(5);
+    expect(verifyPayRes.body.usage.moviesRemaining).toBe(5);
+
+    // Replaying same paymentId does not double-credit
+    const replayPayRes = await request(app)
+      .post('/api/billing/verify-razorpay')
+      .set('Authorization', 'Bearer token-guest-1')
+      .set(phoneDeviceHeaders)
+      .send({
+        orderId: 'order_1',
+        paymentId: 'pay_1',
+        signature: validSig,
+        planId: 'pack_5',
+      });
+    expect(replayPayRes.status).toBe(200);
+    expect(replayPayRes.body.duplicate).toBe(true);
+    expect(replayPayRes.body.usage.extraCredits).toBe(5);
+
+    // 5. Guest can now join the 4th room using 1 paid credit (leaving 4 extra passes)
+    const paidJoinRes = await request(app)
+      .post('/api/rooms/join')
+      .set('Authorization', 'Bearer token-guest-1')
+      .set(phoneDeviceHeaders)
+      .send({ roomCode: fourthRoom.body.room.code, displayName: 'Sam' });
+    expect(paidJoinRes.status).toBe(200);
+    expect(paidJoinRes.body.usage.extraCredits).toBe(4);
   });
 
   it('validates empty fields, invalid inputs, duplicate names, and malformed JSON cleanly', async () => {

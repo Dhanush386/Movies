@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { AlertCircle, ArrowRight, CheckCircle2, Loader2, Users } from 'lucide-react';
+import { AlertCircle, ArrowRight, CheckCircle2, CreditCard, Loader2, Users } from 'lucide-react';
 import { ROOM_CONSTRAINTS } from '@shared/events';
 import { Navbar } from '../components/Navbar';
+import { UpgradeModal } from '../components/UpgradeModal';
 import { useAuth } from '../context/AuthContext';
 import { useWatchParty } from '../context/WatchPartyContext';
 import { fetchRoomStatus } from '../services/socket';
@@ -21,6 +22,7 @@ export function JoinRoomPage() {
   const [roomPreview, setRoomPreview] = useState(null);
   const [checkingRoom, setCheckingRoom] = useState(false);
   const [joining, setJoining] = useState(false);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -123,24 +125,47 @@ export function JoinRoomPage() {
               {authEnabled && (
                 <div className="rounded-xl border border-cinema-border bg-cinema-bg/70 p-3.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-zinc-300">Monthly Free Plan</span>
+                    <span className="font-medium text-zinc-300">
+                      {usage.isUnlimited
+                        ? 'Unlimited Pass Active'
+                        : usage.extraCredits > 0
+                        ? `Free + ${usage.extraCredits} Extra Passes`
+                        : 'Monthly Free Plan'}
+                    </span>
                     <span
                       className={`font-semibold ${
                         quotaExhausted ? 'text-red-300' : 'text-violet-300'
                       }`}
                     >
-                      {usage.moviesRemaining} of {usage.limit} movies left
+                      {usage.isUnlimited
+                        ? 'Unlimited'
+                        : `${usage.moviesRemaining} movies left`}
                     </span>
                   </div>
-                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-cinema-elevated">
-                    <div
-                      className={`h-full rounded-full transition-all ${
-                        quotaExhausted ? 'bg-red-500' : 'bg-violet-500'
-                      }`}
-                      style={{
-                        width: `${Math.min(100, (usage.moviesUsed / usage.limit) * 100)}%`,
-                      }}
-                    />
+                  {!usage.isUnlimited && (
+                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-cinema-elevated">
+                      <div
+                        className={`h-full rounded-full transition-all ${
+                          quotaExhausted ? 'bg-red-500' : 'bg-violet-500'
+                        }`}
+                        style={{
+                          width: `${Math.min(100, (usage.moviesUsed / usage.limit) * 100)}%`,
+                        }}
+                      />
+                    </div>
+                  )}
+                  <div className="mt-2 flex items-center justify-between text-[11px] text-zinc-400">
+                    <span>
+                      Free used: {usage.moviesUsed}/{usage.limit} this month
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setUpgradeOpen(true)}
+                      className="inline-flex items-center gap-1 font-semibold text-violet-300 hover:text-violet-200"
+                    >
+                      <CreditCard className="h-3 w-3" />
+                      Buy Extra Passes
+                    </button>
                   </div>
                 </div>
               )}
@@ -225,13 +250,23 @@ export function JoinRoomPage() {
               {quotaExhausted && (
                 <div
                   role="alert"
-                  className="flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 p-3.5 text-sm text-red-300"
+                  className="flex flex-col gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 p-3.5 text-sm text-red-300"
                 >
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span>
-                    Monthly free limit reached ({usage.limit}/{usage.limit} movies used on this
-                    account or device).
-                  </span>
+                  <div className="flex items-start gap-2.5">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>
+                      Monthly free limit reached ({usage.limit}/{usage.limit} movies used on
+                      this account or device). Buy extra movie passes to keep watching!
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setUpgradeOpen(true)}
+                    className="btn-primary !py-2 text-xs self-start"
+                  >
+                    <CreditCard className="h-3.5 w-3.5" />
+                    Get Extra Movies (from ₹49)
+                  </button>
                 </div>
               )}
 
@@ -260,6 +295,7 @@ export function JoinRoomPage() {
           </div>
         </div>
       </main>
+      <UpgradeModal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
     </div>
   );
 }

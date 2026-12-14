@@ -61,6 +61,24 @@ create table if not exists public.cinesync_device_usage (
   primary key (device_key, month_key)
 );
 
+create table if not exists public.cinesync_user_credits (
+  user_id uuid primary key,
+  extra_credits integer not null default 0,
+  unlimited_until timestamptz,
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.cinesync_payments (
+  payment_id text primary key,
+  user_id uuid not null,
+  provider text not null,
+  plan_id text not null,
+  credits_added integer not null default 0,
+  days_added integer not null default 0,
+  status text not null,
+  created_at timestamptz not null default now()
+);
+
 -- Security: Enable Row Level Security (RLS) with no public anon policies.
 -- All reads/writes occur strictly through Vercel /api/* Serverless Functions using SUPABASE_SERVICE_ROLE_KEY.
 alter table public.cinesync_rooms enable row level security;
@@ -68,3 +86,5 @@ alter table public.cinesync_participants enable row level security;
 alter table public.cinesync_messages enable row level security;
 alter table public.cinesync_monthly_usage enable row level security;
 alter table public.cinesync_device_usage enable row level security;
+alter table public.cinesync_user_credits enable row level security;
+alter table public.cinesync_payments enable row level security;

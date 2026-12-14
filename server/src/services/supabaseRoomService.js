@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import {
+  PRICING_PLANS,
   QUOTA_LIMITS,
   ROOM_CONSTRAINTS,
   ROLES,
@@ -177,16 +178,41 @@ export class SupabaseRoomService {
     };
   }
 
+  async getUserCredits(userId) {
+    const { data, error } = await this.db
+      .from('cinesync_user_credits')
+      .select('*')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (error) throw error;
+
+    const extraCredits = Math.max(0, data?.extra_credits || 0);
+    const unlimitedUntil = data?.unlimited_until || null;
+    const isUnlimited = Boolean(
+      unlimitedUntil && new Date(unlimitedUntil).getTime() > Date.now()
+    );
+
+    return {
+      extraCredits,
+      unlimitedUntil,
+      isUnlimited,
+      row: data || null,
+    };
+  }
+
   async getMonthlyUsage(userId, deviceContext = {}) {
     const { monthKey, resetsAt } = this.getMonthWindow();
     const limit = QUOTA_LIMITS.FREE_MOVIES_PER_MONTH;
 
-    const { data: userRow, error: uErr } = await this.db
-      .from('cinesync_monthly_usage')
-      .select('*')
-      .eq('user_id', userId)
-      .eq('month_key', monthKey)
-      .maybeSingle();
+    const [{ data: userRow, error: uErr }, credits] = await Promise.all([
+      this.db
+        .from('cinesync_monthly_usage')
+        .select('*')
+        .eq('user_id', userId)
+        .eq('month_key', monthKey)
+        .maybeSingle(),
+      this.getUserCredits(userId),
+    ]);
     if (uErr) throw uErr;
 
     const { keys: deviceKeys } = this.buildDeviceKeys(deviceContext);
@@ -211,23 +237,32 @@ export class SupabaseRoomService {
       0
     );
     const moviesUsed = Math.max(userUsed, deviceUsed);
+    const freeRemaining = Math.max(0, limit - moviesUsed);
+    const moviesRemaining = credits.isUnlimited
+      ? 999
+      : freeRemaining + credits.extraCredits;
 
     return {
       monthKey,
       limit,
       moviesUsed,
-      moviesRemaining: Math.max(0, limit - moviesUsed),
+      freeRemaining,
+      extraCredits: credits.extraCredits,
+      unlimitedUntil: credits.unlimitedUntil,
+      isUnlimited: credits.isUnlimited,
+      moviesRemaining,
       userUsed,
       deviceUsed,
       resetsAt,
       userRow,
       deviceRows,
+      creditsRow: credits.row,
     };
   }
 
   async assertQuotaAvailable(userId, deviceContext = {}, watchKey = null) {
     const summary = await this.getMonthlyUsage(userId, deviceContext);
-    const { userRow, deviceRows, limit, moviesUsed } = summary;
+    const { userRow, deviceRows, limit, moviesUsed, extraCredits, isUnlimited } = summary;
 
     if (watchKey) {
       const userWatched = Array.isArray(userRow?.watched_keys)
@@ -241,20 +276,28 @@ export class SupabaseRoomService {
       }
     }
 
-    if (moviesUsed >= limit) {
-      const byDevice = summary.deviceUsed >= limit && summary.userUsed < limit;
-      return {
-        ok: false,
-        status: 403,
-        code: byDevice ? 'DEVICE_QUOTA_EXCEEDED' : 'QUOTA_EXCEEDED',
-        error: byDevice
-          ? `This device has already used all ${limit} free movies this month across accounts.`
-          : `You have reached your free monthly limit of ${limit} movies.`,
-        usage: this.formatUsagePublic(summary),
-      };
+    if (isUnlimited) {
+      return { ok: true, useType: 'unlimited', usage: this.formatUsagePublic(summary), summary };
     }
 
-    return { ok: true, alreadyCounted: false, usage: this.formatUsagePublic(summary), summary };
+    if (moviesUsed < limit) {
+      return { ok: true, useType: 'free', usage: this.formatUsagePublic(summary), summary };
+    }
+
+    if (extraCredits > 0) {
+      return { ok: true, useType: 'paid_credit', usage: this.formatUsagePublic(summary), summary };
+    }
+
+    const byDevice = summary.deviceUsed >= limit && summary.userUsed < limit;
+    return {
+      ok: false,
+      status: 403,
+      code: byDevice ? 'DEVICE_QUOTA_EXCEEDED' : 'QUOTA_EXCEEDED',
+      error: byDevice
+        ? `This device has used all ${limit} free movies this month across accounts. Purchase extra movie passes to continue watching.`
+        : `You have used all ${limit} free movies this month. Purchase extra movie passes to continue watching.`,
+      usage: this.formatUsagePublic(summary),
+    };
   }
 
   formatUsagePublic(summary) {
@@ -262,6 +305,10 @@ export class SupabaseRoomService {
       monthKey: summary.monthKey,
       limit: summary.limit,
       moviesUsed: summary.moviesUsed,
+      freeRemaining: summary.freeRemaining,
+      extraCredits: summary.extraCredits,
+      unlimitedUntil: summary.unlimitedUntil,
+      isUnlimited: summary.isUnlimited,
       moviesRemaining: summary.moviesRemaining,
       resetsAt: summary.resetsAt,
     };
@@ -274,13 +321,47 @@ export class SupabaseRoomService {
       return { ok: true, usage: check.usage };
     }
 
-    const { summary } = check;
-    const { monthKey, userRow, deviceRows } = summary;
+    const { summary, useType } = check;
+    const { monthKey, userRow, deviceRows, creditsRow } = summary;
     const nowIso = new Date().toISOString();
 
     const nextUserKeys = Array.isArray(userRow?.watched_keys)
       ? [...userRow.watched_keys, watchKey]
       : [watchKey];
+
+    // Paid credit or Unlimited Pass: record watchKey in user history & deduct 1 paid credit if applicable
+    if (useType === 'paid_credit' || useType === 'unlimited') {
+      if (useType === 'paid_credit') {
+        const nextCredits = Math.max(0, (creditsRow?.extra_credits || 0) - 1);
+        const { error: cErr } = await this.db
+          .from('cinesync_user_credits')
+          .update({ extra_credits: nextCredits, updated_at: nowIso })
+          .eq('user_id', userId);
+        if (cErr) throw cErr;
+      }
+
+      if (userRow) {
+        const { error } = await this.db
+          .from('cinesync_monthly_usage')
+          .update({ watched_keys: nextUserKeys, updated_at: nowIso })
+          .eq('user_id', userId)
+          .eq('month_key', monthKey);
+        if (error) throw error;
+      } else {
+        const { error } = await this.db.from('cinesync_monthly_usage').insert({
+          user_id: userId,
+          month_key: monthKey,
+          movies_used: 0,
+          watched_keys: nextUserKeys,
+          updated_at: nowIso,
+        });
+        if (error) throw error;
+      }
+
+      const updatedSummary = await this.getMonthlyUsage(userId, deviceContext);
+      return { ok: true, usage: this.formatUsagePublic(updatedSummary) };
+    }
+
     const nextUserUsed = (userRow?.movies_used || 0) + 1;
 
     if (userRow) {
@@ -351,6 +432,83 @@ export class SupabaseRoomService {
 
     const updatedSummary = await this.getMonthlyUsage(userId, deviceContext);
     return { ok: true, usage: this.formatUsagePublic(updatedSummary) };
+  }
+
+  async grantPaidPlan(userId, paymentId, provider, planId, deviceContext = {}) {
+    const plan = PRICING_PLANS.find((p) => p.id === planId);
+    if (!plan) {
+      return { error: 'Unknown pricing plan.', status: 400 };
+    }
+
+    // Idempotency guard so a payment can never be credited twice
+    const { data: existingPayment, error: pCheckErr } = await this.db
+      .from('cinesync_payments')
+      .select('*')
+      .eq('payment_id', paymentId)
+      .maybeSingle();
+    if (pCheckErr) throw pCheckErr;
+
+    if (existingPayment) {
+      const summary = await this.getMonthlyUsage(userId, deviceContext);
+      return {
+        ok: true,
+        duplicate: true,
+        usage: this.formatUsagePublic(summary),
+      };
+    }
+
+    const nowIso = new Date().toISOString();
+    const { error: insPayErr } = await this.db.from('cinesync_payments').insert({
+      payment_id: paymentId,
+      user_id: userId,
+      provider,
+      plan_id: plan.id,
+      credits_added: plan.credits,
+      days_added: plan.days,
+      status: 'paid',
+      created_at: nowIso,
+    });
+    if (insPayErr) throw insPayErr;
+
+    const currentCredits = await this.getUserCredits(userId);
+    const nextExtraCredits = currentCredits.extraCredits + plan.credits;
+    let nextUnlimitedUntil = currentCredits.unlimitedUntil;
+
+    if (plan.days > 0) {
+      const baseMs =
+        currentCredits.unlimitedUntil &&
+        new Date(currentCredits.unlimitedUntil).getTime() > Date.now()
+          ? new Date(currentCredits.unlimitedUntil).getTime()
+          : Date.now();
+      nextUnlimitedUntil = new Date(baseMs + plan.days * 86400 * 1000).toISOString();
+    }
+
+    if (currentCredits.row) {
+      const { error: updErr } = await this.db
+        .from('cinesync_user_credits')
+        .update({
+          extra_credits: nextExtraCredits,
+          unlimited_until: nextUnlimitedUntil,
+          updated_at: nowIso,
+        })
+        .eq('user_id', userId);
+      if (updErr) throw updErr;
+    } else {
+      const { error: insErr } = await this.db.from('cinesync_user_credits').insert({
+        user_id: userId,
+        extra_credits: nextExtraCredits,
+        unlimited_until: nextUnlimitedUntil,
+        updated_at: nowIso,
+      });
+      if (insErr) throw insErr;
+    }
+
+    const summary = await this.getMonthlyUsage(userId, deviceContext);
+    return {
+      ok: true,
+      plan,
+      usage: this.formatUsagePublic(summary),
+    };
   }
 
   async getFullRoom(code) {

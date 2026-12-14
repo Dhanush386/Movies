@@ -38,5 +38,10 @@ export function getConfig() {
     turnCredentialTtlSeconds: Number.parseInt(process.env.TURN_CREDENTIAL_TTL_SECONDS || '43200', 10),
     cloudflareTurnKeyId: process.env.CLOUDFLARE_TURN_KEY_ID || '',
     cloudflareTurnApiToken: process.env.CLOUDFLARE_TURN_API_TOKEN || '',
+    stripeSecretKey: process.env.STRIPE_SECRET_KEY || '',
+    stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET || '',
+    razorpayKeyId: process.env.RAZORPAY_KEY_ID || '',
+    razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET || '',
+    razorpayWebhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || '',
   };
 }

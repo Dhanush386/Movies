@@ -259,7 +259,9 @@ export function LoginPage() {
 
             <div className="mt-5 flex items-center justify-center gap-1.5 text-[11px] text-zinc-500">
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-              <span>Protected per device &amp; account • 5 free movies/month</span>
+              <span>
+                Protected per device &amp; account • {QUOTA_LIMITS.FREE_MOVIES_PER_MONTH} free movies/month
+              </span>
             </div>
           </div>
         </div>

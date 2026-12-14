@@ -79,5 +79,38 @@ export const STREAM_STATUS = {
 };
 
 export const QUOTA_LIMITS = {
-  FREE_MOVIES_PER_MONTH: 5,
+  FREE_MOVIES_PER_MONTH: 3,
 };
+
+export const PRICING_PLANS = [
+  {
+    id: 'pack_5',
+    name: '5 Movie Passes',
+    description: 'Watch 5 extra movies anytime (never expire)',
+    credits: 5,
+    days: 0,
+    priceInr: 49,
+    priceUsdCents: 199,
+    badge: 'Starter',
+  },
+  {
+    id: 'pack_15',
+    name: '15 Movie Passes',
+    description: 'Watch 15 extra movies anytime (best value per movie)',
+    credits: 15,
+    days: 0,
+    priceInr: 99,
+    priceUsdCents: 399,
+    badge: 'Best Value',
+  },
+  {
+    id: 'monthly_unlimited',
+    name: '30-Day Unlimited Pass',
+    description: 'Unlimited watch parties for 30 days',
+    credits: 0,
+    days: 30,
+    priceInr: 149,
+    priceUsdCents: 499,
+    badge: 'Unlimited',
+  },
+];
