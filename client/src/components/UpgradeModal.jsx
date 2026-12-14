@@ -167,19 +167,25 @@ export function UpgradeModal({ open, onClose }) {
         </div>
 
         <div className="mb-5 rounded-xl border border-cinema-border bg-cinema-bg/70 px-4 py-3 text-xs text-zinc-300 flex flex-wrap items-center justify-between gap-2">
-          <span>
-            Free used this month:{' '}
-            <strong>
-              {usage.moviesUsed}/{usage.limit}
-            </strong>
-          </span>
-          <span>
-            Extra passes: <strong>{usage.extraCredits || 0}</strong>
-          </span>
-          {usage.isUnlimited && (
-            <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-emerald-300 font-semibold">
-              Unlimited Active
-            </span>
+          {usage.isUnlimited ? (
+            <>
+              <span>No monthly or device movie limits on your account</span>
+              <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-emerald-300 font-semibold">
+                Unlimited Active
+              </span>
+            </>
+          ) : (
+            <>
+              <span>
+                Free used this month:{' '}
+                <strong>
+                  {usage.moviesUsed}/{usage.limit}
+                </strong>
+              </span>
+              <span>
+                Extra passes: <strong>{usage.extraCredits || 0}</strong>
+              </span>
+            </>
           )}
         </div>
 

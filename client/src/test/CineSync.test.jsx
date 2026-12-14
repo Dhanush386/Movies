@@ -366,4 +366,36 @@ describe('CineSync Frontend Component Tests', () => {
       screen.getByRole('button', { name: /Generate Private Room/i })
     ).toBeDisabled();
   });
+
+  it('hides free 0/3 counter and extra pass CTA when account has Unlimited access', () => {
+    mockAuthState.authEnabled = true;
+    mockAuthState.user = { id: 'admin-1', email: 'dhanush74244@gmail.com' };
+    mockAuthState.usage = {
+      limit: 3,
+      moviesUsed: 0,
+      freeRemaining: 3,
+      extraCredits: 0,
+      isUnlimited: true,
+      moviesRemaining: 999,
+      monthKey: '2026-12',
+      resetsAt: '',
+    };
+
+    render(
+      <MemoryRouter>
+        <CreateRoomPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText(/Unlimited Access Active/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/No monthly or device movie limits on your account/i)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Free used:/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/0\/3/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Buy Extra Passes/i })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Generate Private Room/i })
+    ).not.toBeDisabled();
+  });
 });

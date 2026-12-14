@@ -4,6 +4,7 @@ import { AlertCircle, ArrowRight, CheckCircle2, CreditCard, Loader2, Users } fro
 import { ROOM_CONSTRAINTS } from '@shared/events';
 import { Navbar } from '../components/Navbar';
 import { UpgradeModal } from '../components/UpgradeModal';
+import { UsageQuotaCard } from '../components/UsageQuotaCard';
 import { useAuth } from '../context/AuthContext';
 import { useWatchParty } from '../context/WatchPartyContext';
 import { fetchRoomStatus } from '../services/socket';
@@ -15,7 +16,7 @@ export function JoinRoomPage() {
   const { authEnabled, usage, fetchUsage } = useAuth();
   const { joinRoom } = useWatchParty();
 
-  const quotaExhausted = authEnabled && usage.moviesRemaining <= 0;
+  const quotaExhausted = authEnabled && !usage.isUnlimited && usage.moviesRemaining <= 0;
 
   const [displayName, setDisplayName] = useState('');
   const [roomCode, setRoomCode] = useState(normalizeRoomCode(urlCode || ''));
@@ -123,51 +124,11 @@ export function JoinRoomPage() {
 
             <form onSubmit={handleSubmit} className="space-y-5">
               {authEnabled && (
-                <div className="rounded-xl border border-cinema-border bg-cinema-bg/70 p-3.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-zinc-300">
-                      {usage.isUnlimited
-                        ? 'Unlimited Pass Active'
-                        : usage.extraCredits > 0
-                        ? `Free + ${usage.extraCredits} Extra Passes`
-                        : 'Monthly Free Plan'}
-                    </span>
-                    <span
-                      className={`font-semibold ${
-                        quotaExhausted ? 'text-red-300' : 'text-violet-300'
-                      }`}
-                    >
-                      {usage.isUnlimited
-                        ? 'Unlimited'
-                        : `${usage.moviesRemaining} movies left`}
-                    </span>
-                  </div>
-                  {!usage.isUnlimited && (
-                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-cinema-elevated">
-                      <div
-                        className={`h-full rounded-full transition-all ${
-                          quotaExhausted ? 'bg-red-500' : 'bg-violet-500'
-                        }`}
-                        style={{
-                          width: `${Math.min(100, (usage.moviesUsed / usage.limit) * 100)}%`,
-                        }}
-                      />
-                    </div>
-                  )}
-                  <div className="mt-2 flex items-center justify-between text-[11px] text-zinc-400">
-                    <span>
-                      Free used: {usage.moviesUsed}/{usage.limit} this month
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setUpgradeOpen(true)}
-                      className="inline-flex items-center gap-1 font-semibold text-violet-300 hover:text-violet-200"
-                    >
-                      <CreditCard className="h-3 w-3" />
-                      Buy Extra Passes
-                    </button>
-                  </div>
-                </div>
+                <UsageQuotaCard
+                  usage={usage}
+                  quotaExhausted={quotaExhausted}
+                  onUpgrade={() => setUpgradeOpen(true)}
+                />
               )}
 
               <div>
