@@ -1,6 +1,11 @@
 import crypto from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
-import { ROOM_CONSTRAINTS, ROLES, STREAM_STATUS } from '../../../shared/events.js';
+import {
+  QUOTA_LIMITS,
+  ROOM_CONSTRAINTS,
+  ROLES,
+  STREAM_STATUS,
+} from '../../../shared/events.js';
 import { resolveIceServersForParticipant } from '../config/iceServers.js';
 import { generateSecureToken, generateUniqueRoomCode } from '../utils/roomCode.js';
 
@@ -103,13 +108,249 @@ export function getProjectedPlaybackFromRow(roomRow, now = Date.now()) {
 }
 
 export class SupabaseRoomService {
-  constructor({ client = null, broadcaster = broadcastRoomEvent } = {}) {
+  constructor({ client = null, broadcaster = broadcastRoomEvent, authVerifier = null } = {}) {
     this.client = client;
     this.broadcaster = broadcaster;
+    this.authVerifier = authVerifier;
   }
 
   get db() {
     return this.client || getSupabaseAdmin();
+  }
+
+  async verifyUserToken(accessToken) {
+    if (!accessToken || typeof accessToken !== 'string') {
+      return { error: 'Please sign in to continue.', status: 401 };
+    }
+    if (this.authVerifier) {
+      return this.authVerifier(accessToken);
+    }
+    const { data, error } = await this.db.auth.getUser(accessToken);
+    if (error || !data?.user) {
+      return { error: 'Session expired or invalid. Please sign in again.', status: 401 };
+    }
+    return {
+      user: {
+        id: data.user.id,
+        email: data.user.email || '',
+      },
+    };
+  }
+
+  getMonthWindow(now = new Date()) {
+    const year = now.getUTCFullYear();
+    const monthIdx = now.getUTCMonth();
+    const monthKey = `${year}-${String(monthIdx + 1).padStart(2, '0')}`;
+    const nextReset = new Date(Date.UTC(year, monthIdx + 1, 1));
+    return {
+      monthKey,
+      resetsAt: nextReset.toISOString(),
+    };
+  }
+
+  buildDeviceKeys(deviceContext = {}) {
+    const keys = [];
+    const rawId = typeof deviceContext.deviceId === 'string' ? deviceContext.deviceId.trim() : '';
+    const rawFp =
+      typeof deviceContext.fingerprintHash === 'string'
+        ? deviceContext.fingerprintHash.trim()
+        : '';
+    const rawIp = typeof deviceContext.ip === 'string' ? deviceContext.ip.trim() : '';
+
+    if (rawId && /^[a-f0-9]{16,128}$/i.test(rawId)) {
+      keys.push(`dev:${rawId.toLowerCase()}`);
+    }
+    if (rawFp && /^[a-f0-9]{16,128}$/i.test(rawFp)) {
+      const netHash = crypto
+        .createHash('sha256')
+        .update(`${rawIp}:${rawFp.toLowerCase()}`)
+        .digest('hex');
+      keys.push(`net:${netHash}`);
+    }
+    return {
+      keys,
+      fingerprintHash: rawFp.slice(0, 128),
+      deviceLabel:
+        typeof deviceContext.deviceLabel === 'string'
+          ? deviceContext.deviceLabel.slice(0, 64)
+          : '',
+    };
+  }
+
+  async getMonthlyUsage(userId, deviceContext = {}) {
+    const { monthKey, resetsAt } = this.getMonthWindow();
+    const limit = QUOTA_LIMITS.FREE_MOVIES_PER_MONTH;
+
+    const { data: userRow, error: uErr } = await this.db
+      .from('cinesync_monthly_usage')
+      .select('*')
+      .eq('user_id', userId)
+      .eq('month_key', monthKey)
+      .maybeSingle();
+    if (uErr) throw uErr;
+
+    const { keys: deviceKeys } = this.buildDeviceKeys(deviceContext);
+    let deviceRows = [];
+    if (deviceKeys.length > 0) {
+      const results = await Promise.all(
+        deviceKeys.map((k) =>
+          this.db
+            .from('cinesync_device_usage')
+            .select('*')
+            .eq('device_key', k)
+            .eq('month_key', monthKey)
+            .maybeSingle()
+        )
+      );
+      deviceRows = results.map((r) => r.data).filter(Boolean);
+    }
+
+    const userUsed = userRow?.movies_used || 0;
+    const deviceUsed = deviceRows.reduce(
+      (max, row) => Math.max(max, row?.movies_used || 0),
+      0
+    );
+    const moviesUsed = Math.max(userUsed, deviceUsed);
+
+    return {
+      monthKey,
+      limit,
+      moviesUsed,
+      moviesRemaining: Math.max(0, limit - moviesUsed),
+      userUsed,
+      deviceUsed,
+      resetsAt,
+      userRow,
+      deviceRows,
+    };
+  }
+
+  async assertQuotaAvailable(userId, deviceContext = {}, watchKey = null) {
+    const summary = await this.getMonthlyUsage(userId, deviceContext);
+    const { userRow, deviceRows, limit, moviesUsed } = summary;
+
+    if (watchKey) {
+      const userWatched = Array.isArray(userRow?.watched_keys)
+        ? userRow.watched_keys
+        : [];
+      const deviceWatched = deviceRows.some(
+        (r) => Array.isArray(r.watched_keys) && r.watched_keys.includes(watchKey)
+      );
+      if (userWatched.includes(watchKey) || deviceWatched) {
+        return { ok: true, alreadyCounted: true, usage: this.formatUsagePublic(summary) };
+      }
+    }
+
+    if (moviesUsed >= limit) {
+      const byDevice = summary.deviceUsed >= limit && summary.userUsed < limit;
+      return {
+        ok: false,
+        status: 403,
+        code: byDevice ? 'DEVICE_QUOTA_EXCEEDED' : 'QUOTA_EXCEEDED',
+        error: byDevice
+          ? `This device has already used all ${limit} free movies this month across accounts.`
+          : `You have reached your free monthly limit of ${limit} movies.`,
+        usage: this.formatUsagePublic(summary),
+      };
+    }
+
+    return { ok: true, alreadyCounted: false, usage: this.formatUsagePublic(summary), summary };
+  }
+
+  formatUsagePublic(summary) {
+    return {
+      monthKey: summary.monthKey,
+      limit: summary.limit,
+      moviesUsed: summary.moviesUsed,
+      moviesRemaining: summary.moviesRemaining,
+      resetsAt: summary.resetsAt,
+    };
+  }
+
+  async consumeMovieQuota(userId, watchKey, deviceContext = {}) {
+    const check = await this.assertQuotaAvailable(userId, deviceContext, watchKey);
+    if (!check.ok) return check;
+    if (check.alreadyCounted) {
+      return { ok: true, usage: check.usage };
+    }
+
+    const { summary } = check;
+    const { monthKey, userRow, deviceRows } = summary;
+    const nowIso = new Date().toISOString();
+
+    const nextUserKeys = Array.isArray(userRow?.watched_keys)
+      ? [...userRow.watched_keys, watchKey]
+      : [watchKey];
+    const nextUserUsed = (userRow?.movies_used || 0) + 1;
+
+    if (userRow) {
+      const { error } = await this.db
+        .from('cinesync_monthly_usage')
+        .update({
+          movies_used: nextUserUsed,
+          watched_keys: nextUserKeys,
+          updated_at: nowIso,
+        })
+        .eq('user_id', userId)
+        .eq('month_key', monthKey);
+      if (error) throw error;
+    } else {
+      const { error } = await this.db.from('cinesync_monthly_usage').insert({
+        user_id: userId,
+        month_key: monthKey,
+        movies_used: nextUserUsed,
+        watched_keys: nextUserKeys,
+        updated_at: nowIso,
+      });
+      if (error) throw error;
+    }
+
+    const { keys: deviceKeys, fingerprintHash, deviceLabel } =
+      this.buildDeviceKeys(deviceContext);
+    for (const devKey of deviceKeys) {
+      const existing = deviceRows.find((r) => r.device_key === devKey);
+      const nextDevKeys = Array.isArray(existing?.watched_keys)
+        ? [...existing.watched_keys, watchKey]
+        : [watchKey];
+      const existingUsers = Array.isArray(existing?.linked_user_ids)
+        ? existing.linked_user_ids
+        : [];
+      const nextUsers = existingUsers.includes(userId)
+        ? existingUsers
+        : [...existingUsers, userId];
+      const nextDevUsed = (existing?.movies_used || 0) + 1;
+
+      if (existing) {
+        const { error } = await this.db
+          .from('cinesync_device_usage')
+          .update({
+            movies_used: nextDevUsed,
+            watched_keys: nextDevKeys,
+            linked_user_ids: nextUsers,
+            device_label: deviceLabel || existing.device_label || '',
+            fingerprint_hash: fingerprintHash || existing.fingerprint_hash || '',
+            updated_at: nowIso,
+          })
+          .eq('device_key', devKey)
+          .eq('month_key', monthKey);
+        if (error) throw error;
+      } else {
+        const { error } = await this.db.from('cinesync_device_usage').insert({
+          device_key: devKey,
+          month_key: monthKey,
+          movies_used: nextDevUsed,
+          watched_keys: nextDevKeys,
+          linked_user_ids: nextUsers,
+          device_label: deviceLabel,
+          fingerprint_hash: fingerprintHash,
+          updated_at: nowIso,
+        });
+        if (error) throw error;
+      }
+    }
+
+    const updatedSummary = await this.getMonthlyUsage(userId, deviceContext);
+    return { ok: true, usage: this.formatUsagePublic(updatedSummary) };
   }
 
   async getFullRoom(code) {
@@ -187,6 +428,21 @@ export class SupabaseRoomService {
   }
 
   async createRoom(displayName, options = {}) {
+    if (options.userId) {
+      const check = await this.assertQuotaAvailable(
+        options.userId,
+        options.deviceContext
+      );
+      if (!check.ok) {
+        return {
+          error: check.error,
+          code: check.code,
+          status: check.status,
+          usage: check.usage,
+        };
+      }
+    }
+
     const { data: existingCodes } = await this.db
       .from('cinesync_rooms')
       .select('code');
@@ -259,7 +515,7 @@ export class SupabaseRoomService {
     };
   }
 
-  async joinRoom(code, displayName, existingToken = null) {
+  async joinRoom(code, displayName, existingToken = null, options = {}) {
     const bundle = await this.getFullRoom(code);
     if (!bundle) {
       return {
@@ -274,6 +530,18 @@ export class SupabaseRoomService {
       if (matched) {
         return this.reclaimParticipant(bundle, matched, displayName);
       }
+    }
+
+    const normalizedName = displayName.trim().toLowerCase();
+    const duplicateName = bundle.participants.some(
+      (p) => p.display_name.trim().toLowerCase() === normalizedName
+    );
+    if (duplicateName) {
+      return {
+        error: `Display name "${displayName}" is already in use in this room. Please choose another name.`,
+        code: 'DUPLICATE_NAME',
+        status: 409,
+      };
     }
 
     const maxParticipants =
@@ -294,6 +562,24 @@ export class SupabaseRoomService {
         code: 'ROOM_FULL',
         status: 409,
       };
+    }
+
+    let usage = null;
+    if (options.userId) {
+      const quotaResult = await this.consumeMovieQuota(
+        options.userId,
+        `room:${code}`,
+        options.deviceContext
+      );
+      if (!quotaResult.ok) {
+        return {
+          error: quotaResult.error,
+          code: quotaResult.code,
+          status: quotaResult.status,
+          usage: quotaResult.usage,
+        };
+      }
+      usage = quotaResult.usage;
     }
 
     const guestId = crypto.randomUUID();
@@ -335,6 +621,7 @@ export class SupabaseRoomService {
       participant: serializedGuest,
       participantToken: token,
       iceServers: await resolveIceServersForParticipant(code, guestId),
+      usage,
     };
   }
 
@@ -410,11 +697,34 @@ export class SupabaseRoomService {
     return { bundle, participant };
   }
 
-  async updateStreamState(code, participantToken, updates) {
+  async updateStreamState(code, participantToken, updates, options = {}) {
     const auth = await this.authorizeParticipant(code, participantToken);
     if (auth.error) return auth;
 
     const { bundle, participant } = auth;
+
+    let usage = null;
+    if (
+      participant.role === ROLES.HOST &&
+      updates.movieReady === true &&
+      options.userId
+    ) {
+      const movieTag = updates.movieTitle || bundle.roomRow.settings?.movieTitle || 'movie';
+      const quotaResult = await this.consumeMovieQuota(
+        options.userId,
+        `host:${code}:${movieTag}`,
+        options.deviceContext
+      );
+      if (!quotaResult.ok) {
+        return {
+          error: quotaResult.error,
+          code: quotaResult.code,
+          status: quotaResult.status,
+          usage: quotaResult.usage,
+        };
+      }
+      usage = quotaResult.usage;
+    }
 
     if (updates.status !== undefined) {
       const { error } = await this.db
@@ -448,7 +758,7 @@ export class SupabaseRoomService {
       settings: serializedRoom.settings,
     });
 
-    return { ok: true };
+    return { ok: true, usage };
   }
 
   async updateRoomSettings(code, participantToken, settingsUpdate) {

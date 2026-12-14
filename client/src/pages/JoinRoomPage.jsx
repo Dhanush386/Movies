@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { AlertCircle, ArrowRight, CheckCircle2, Loader2, Users } from 'lucide-react';
 import { ROOM_CONSTRAINTS } from '@shared/events';
 import { Navbar } from '../components/Navbar';
+import { useAuth } from '../context/AuthContext';
 import { useWatchParty } from '../context/WatchPartyContext';
 import { fetchRoomStatus } from '../services/socket';
 import { normalizeRoomCode } from '../utils/formatters';
@@ -10,7 +11,10 @@ import { normalizeRoomCode } from '../utils/formatters';
 export function JoinRoomPage() {
   const { code: urlCode } = useParams();
   const navigate = useNavigate();
+  const { authEnabled, usage, fetchUsage } = useAuth();
   const { joinRoom } = useWatchParty();
+
+  const quotaExhausted = authEnabled && usage.moviesRemaining <= 0;
 
   const [displayName, setDisplayName] = useState('');
   const [roomCode, setRoomCode] = useState(normalizeRoomCode(urlCode || ''));
@@ -82,8 +86,12 @@ export function JoinRoomPage() {
     setJoining(true);
     try {
       const res = await joinRoom(normalizedCode, trimmedName);
+      if (authEnabled) fetchUsage();
       navigate(`/room/${res.room.code}`);
     } catch (err) {
+      if (authEnabled && (err.code === 'QUOTA_EXCEEDED' || err.code === 'DEVICE_QUOTA_EXCEEDED')) {
+        fetchUsage();
+      }
       setError(err.message || 'Unable to join room.');
     } finally {
       setJoining(false);
@@ -112,6 +120,31 @@ export function JoinRoomPage() {
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-5">
+              {authEnabled && (
+                <div className="rounded-xl border border-cinema-border bg-cinema-bg/70 p-3.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium text-zinc-300">Monthly Free Plan</span>
+                    <span
+                      className={`font-semibold ${
+                        quotaExhausted ? 'text-red-300' : 'text-violet-300'
+                      }`}
+                    >
+                      {usage.moviesRemaining} of {usage.limit} movies left
+                    </span>
+                  </div>
+                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-cinema-elevated">
+                    <div
+                      className={`h-full rounded-full transition-all ${
+                        quotaExhausted ? 'bg-red-500' : 'bg-violet-500'
+                      }`}
+                      style={{
+                        width: `${Math.min(100, (usage.moviesUsed / usage.limit) * 100)}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+
               <div>
                 <label
                   htmlFor="guest-display-name"
@@ -124,7 +157,10 @@ export function JoinRoomPage() {
                   type="text"
                   maxLength={32}
                   value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
+                  onChange={(e) => {
+                    setDisplayName(e.target.value);
+                    if (error && !roomPreview?.exists) setError('');
+                  }}
                   placeholder="e.g. Sam"
                   autoFocus={!urlCode}
                   className="w-full rounded-xl border border-cinema-border bg-cinema-bg px-4 py-3 text-base text-white placeholder-zinc-500 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/30"
@@ -186,9 +222,26 @@ export function JoinRoomPage() {
                 </div>
               )}
 
+              {quotaExhausted && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 p-3.5 text-sm text-red-300"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>
+                    Monthly free limit reached ({usage.limit}/{usage.limit} movies used on this
+                    account or device).
+                  </span>
+                </div>
+              )}
+
               <button
                 type="submit"
-                disabled={joining || (roomPreview?.exists && !roomPreview.hasSpace)}
+                disabled={
+                  joining ||
+                  quotaExhausted ||
+                  (roomPreview?.exists && !roomPreview.hasSpace)
+                }
                 className="btn-primary w-full py-3.5 text-base"
               >
                 {joining ? (

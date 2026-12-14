@@ -1,24 +1,11 @@
-import { createClient } from '@supabase/supabase-js';
 import { SOCKET_EVENTS } from '@shared/events';
+import {
+  getSupabaseClient,
+  isSupabaseClientConfigured,
+} from './supabaseClient';
+import { getDeviceHeaders } from '../utils/deviceIdentity';
 
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || '';
-const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
-
-export function isSupabaseClientConfigured() {
-  return Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
-}
-
-let supabaseClient = null;
-function getSupabaseClient() {
-  if (!supabaseClient) {
-    supabaseClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-      realtime: {
-        params: { eventsPerSecond: 30 },
-      },
-    });
-  }
-  return supabaseClient;
-}
+export { isSupabaseClientConfigured };
 
 const BROADCAST_EVENTS = [
   SOCKET_EVENTS.ROOM_PARTICIPANT_JOINED,
@@ -172,10 +159,27 @@ export class SupabaseRealtimeAdapter {
     this.channel = channel;
   }
 
+  async getAuthAndDeviceHeaders() {
+    const headers = { ...(await getDeviceHeaders()) };
+    const supabase = getSupabaseClient();
+    if (supabase) {
+      const { data } = await supabase.auth.getSession();
+      const token = data?.session?.access_token;
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+    }
+    return headers;
+  }
+
   async apiPost(path, body) {
+    const authHeaders = await this.getAuthAndDeviceHeaders();
     const res = await fetch(`${this.apiBaseUrl}${path}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...authHeaders,
+      },
       body: JSON.stringify(body),
     });
     const data = await res.json().catch(() => ({}));
@@ -184,13 +188,17 @@ export class SupabaseRealtimeAdapter {
         ok: false,
         error: data?.error || `Request failed (${res.status})`,
         code: data?.code,
+        usage: data?.usage,
       };
     }
     return { ok: true, ...data };
   }
 
   async apiGet(path) {
-    const res = await fetch(`${this.apiBaseUrl}${path}`);
+    const authHeaders = await this.getAuthAndDeviceHeaders();
+    const res = await fetch(`${this.apiBaseUrl}${path}`, {
+      headers: authHeaders,
+    });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || data?.ok === false) {
       return { ok: false, error: data?.error || `Request failed (${res.status})` };

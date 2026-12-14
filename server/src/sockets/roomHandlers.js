@@ -1,7 +1,9 @@
 import { SOCKET_EVENTS } from '../../../shared/events.js';
 import {
   validateDisplayName,
+  validateMaxParticipants,
   validateRoomCode,
+  validateRoomSettingsPayload,
   validateStreamStatePayload,
 } from '../utils/validation.js';
 
@@ -24,8 +26,13 @@ export function registerRoomHandlers(io, socket, roomManager, rateLimiter) {
       return emitError(socket, ack, nameCheck.error, 'VALIDATION_ERROR');
     }
 
+    const maxCheck = validateMaxParticipants(payload.maxParticipants);
+    if (!maxCheck.valid) {
+      return emitError(socket, ack, maxCheck.error, 'VALIDATION_ERROR');
+    }
+
     const result = roomManager.createRoom(nameCheck.value, socket.id, {
-      maxParticipants: payload.maxParticipants,
+      maxParticipants: maxCheck.value,
     });
     socket.join(result.room.code);
 
@@ -148,7 +155,11 @@ export function registerRoomHandlers(io, socket, roomManager, rateLimiter) {
   });
 
   socket.on(SOCKET_EVENTS.ROOM_SETTINGS_UPDATE, (payload = {}, ack) => {
-    const result = roomManager.updateRoomSettings(socket.id, payload);
+    const settingsCheck = validateRoomSettingsPayload(payload);
+    if (!settingsCheck.valid) {
+      return emitError(socket, ack, settingsCheck.error, 'VALIDATION_ERROR');
+    }
+    const result = roomManager.updateRoomSettings(socket.id, settingsCheck.value);
     if (result.error) {
       return emitError(socket, ack, result.error, 'FORBIDDEN');
     }

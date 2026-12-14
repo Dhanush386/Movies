@@ -134,7 +134,7 @@ export function LandingPage() {
             </div>
 
             <p className="mt-4 text-xs text-zinc-500">
-              No accounts required • Works in Chrome &amp; iOS Safari • 100% private 2-person rooms
+              5 free watch parties per month • Works in Chrome &amp; iOS Safari • Private P2P rooms
             </p>
           </div>
         </section>

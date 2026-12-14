@@ -182,3 +182,56 @@ export function validateStreamStatePayload(payload) {
 
   return { valid: true, value: result };
 }
+
+export function validateMaxParticipants(rawMax) {
+  if (rawMax === undefined || rawMax === null || rawMax === '') {
+    return { valid: true, value: ROOM_CONSTRAINTS.DEFAULT_MAX_PARTICIPANTS };
+  }
+  const parsed =
+    typeof rawMax === 'number' ? rawMax : Number.parseInt(String(rawMax), 10);
+  if (
+    !Number.isInteger(parsed) ||
+    parsed < ROOM_CONSTRAINTS.MIN_PARTICIPANTS ||
+    parsed > ROOM_CONSTRAINTS.MAX_PARTICIPANTS
+  ) {
+    return {
+      valid: false,
+      error: `Room capacity must be an integer between ${ROOM_CONSTRAINTS.MIN_PARTICIPANTS} and ${ROOM_CONSTRAINTS.MAX_PARTICIPANTS}.`,
+    };
+  }
+  return { valid: true, value: parsed };
+}
+
+export function validateRoomSettingsPayload(payload) {
+  if (!payload || typeof payload !== 'object') {
+    return { valid: false, error: 'Invalid room settings payload.' };
+  }
+  if (typeof payload.guestCanControlPlayback !== 'boolean') {
+    return {
+      valid: false,
+      error: 'guestCanControlPlayback must be a boolean.',
+    };
+  }
+  return {
+    valid: true,
+    value: { guestCanControlPlayback: payload.guestCanControlPlayback },
+  };
+}
+
+export function validateVoiceStatePayload(payload) {
+  if (!payload || typeof payload !== 'object') {
+    return { valid: false, error: 'Invalid voice state payload.' };
+  }
+  const hasActive = typeof payload.active === 'boolean';
+  const hasMuted = typeof payload.muted === 'boolean';
+  if (!hasActive && !hasMuted) {
+    return { valid: false, error: 'Provide active or muted boolean state.' };
+  }
+  return {
+    valid: true,
+    value: {
+      active: hasActive ? payload.active : undefined,
+      muted: hasMuted ? payload.muted : undefined,
+    },
+  };
+}

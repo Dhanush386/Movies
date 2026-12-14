@@ -215,6 +215,17 @@ export class RoomManager {
       return { error: 'This watch room is no longer active.', code: 'ROOM_CLOSED' };
     }
 
+    const normalizedName = displayName.trim().toLowerCase();
+    const duplicateName = Array.from(room.participants.values()).some(
+      (p) => p.displayName.trim().toLowerCase() === normalizedName
+    );
+    if (duplicateName) {
+      return {
+        error: `Display name "${displayName}" is already in use in this room. Please choose another name.`,
+        code: 'DUPLICATE_NAME',
+      };
+    }
+
     this.removeSocketIfBound(socketId);
 
     const guestId = crypto.randomUUID();

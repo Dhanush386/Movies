@@ -59,6 +59,12 @@ export function createApp({ roomManager = new RoomManager(), config = getConfig(
     if (err?.message?.includes('CORS')) {
       return res.status(403).json({ error: err.message });
     }
+    if (err?.type === 'entity.parse.failed' || err?.status === 400) {
+      return res.status(400).json({ error: 'Invalid JSON request body.' });
+    }
+    if (err?.type === 'entity.too.large' || err?.status === 413) {
+      return res.status(413).json({ error: 'Request payload is too large.' });
+    }
     return res.status(500).json({ error: 'Internal server error.' });
   });
 

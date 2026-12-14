@@ -138,7 +138,10 @@ export function ChatPanel({
             type="text"
             value={text}
             maxLength={ROOM_CONSTRAINTS.MAX_CHAT_LENGTH}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value);
+              if (error) setError('');
+            }}
             placeholder="Message watch party..."
             aria-label="Chat message"
             className="flex-1 rounded-xl border border-cinema-border bg-cinema-bg px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-violet-500 focus:outline-none"
@@ -152,6 +155,11 @@ export function ChatPanel({
             <Send className="h-4 w-4" />
           </button>
         </div>
+        {text.length >= 420 && (
+          <p className="mt-1 text-right text-[10px] text-zinc-400">
+            {text.length}/{ROOM_CONSTRAINTS.MAX_CHAT_LENGTH}
+          </p>
+        )}
       </form>
     </div>
   );

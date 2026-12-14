@@ -23,6 +23,7 @@ import { useLocalMovie } from '../hooks/useLocalMovie';
 import { useWebRtcStream } from '../hooks/useWebRtcStream';
 import { usePlaybackSync } from '../hooks/usePlaybackSync';
 import { useVoiceCall } from '../hooks/useVoiceCall';
+import { useAuth } from '../context/AuthContext';
 import { isSupabaseClientConfigured } from '../services/supabaseAdapter';
 
 function RemoteVoiceAudio({ stream }) {
@@ -41,6 +42,7 @@ function RemoteVoiceAudio({ stream }) {
 export function WatchRoomPage() {
   const { code } = useParams();
   const navigate = useNavigate();
+  const { authEnabled, fetchUsage } = useAuth();
   const {
     socket,
     socketConnected,
@@ -124,6 +126,14 @@ export function WatchRoomPage() {
     room?.settings?.maxParticipants || ROOM_CONSTRAINTS.DEFAULT_MAX_PARTICIPANTS;
 
   const localMovie = useLocalMovie(hostVideoRef);
+
+  useEffect(() => {
+    if (authEnabled && isHost && localMovie.ready) {
+      const t = setTimeout(() => fetchUsage(), 800);
+      return () => clearTimeout(t);
+    }
+    return undefined;
+  }, [authEnabled, fetchUsage, isHost, localMovie.ready, localMovie.movieTitle]);
 
   const activeMovieTitle = isHost
     ? localMovie.movieTitle || room?.settings?.movieTitle

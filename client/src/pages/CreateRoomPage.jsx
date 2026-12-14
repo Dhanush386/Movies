@@ -11,11 +11,15 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { Navbar } from '../components/Navbar';
+import { useAuth } from '../context/AuthContext';
 import { useWatchParty } from '../context/WatchPartyContext';
 
 export function CreateRoomPage() {
   const navigate = useNavigate();
+  const { authEnabled, usage, fetchUsage } = useAuth();
   const { createRoom, room, socketConnected } = useWatchParty();
+
+  const quotaExhausted = authEnabled && usage.moviesRemaining <= 0;
 
   const [displayName, setDisplayName] = useState('');
   const [maxParticipants, setMaxParticipants] = useState(6);
@@ -42,7 +46,11 @@ export function CreateRoomPage() {
     setCreating(true);
     try {
       await createRoom(trimmed, maxParticipants);
+      if (authEnabled) fetchUsage();
     } catch (err) {
+      if (authEnabled && (err.code === 'QUOTA_EXCEEDED' || err.code === 'DEVICE_QUOTA_EXCEEDED')) {
+        fetchUsage();
+      }
       setError(err.message || 'Could not create watch room. Check server connection.');
     } finally {
       setCreating(false);
@@ -107,6 +115,33 @@ export function CreateRoomPage() {
               </div>
 
               <form onSubmit={handleSubmit} className="space-y-5">
+                {authEnabled && (
+                  <div className="rounded-xl border border-cinema-border bg-cinema-bg/70 p-3.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-zinc-300">
+                        Monthly Free Plan
+                      </span>
+                      <span
+                        className={`font-semibold ${
+                          quotaExhausted ? 'text-red-300' : 'text-violet-300'
+                        }`}
+                      >
+                        {usage.moviesRemaining} of {usage.limit} movies left
+                      </span>
+                    </div>
+                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-cinema-elevated">
+                      <div
+                        className={`h-full rounded-full transition-all ${
+                          quotaExhausted ? 'bg-red-500' : 'bg-violet-500'
+                        }`}
+                        style={{
+                          width: `${Math.min(100, (usage.moviesUsed / usage.limit) * 100)}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+
                 <div>
                   <label
                     htmlFor="host-display-name"
@@ -119,7 +154,10 @@ export function CreateRoomPage() {
                     type="text"
                     maxLength={32}
                     value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
+                    onChange={(e) => {
+                      setDisplayName(e.target.value);
+                      if (error) setError('');
+                    }}
                     placeholder="e.g. Alex"
                     autoFocus
                     className="w-full rounded-xl border border-cinema-border bg-cinema-bg px-4 py-3 text-base text-white placeholder-zinc-500 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/30"
@@ -159,9 +197,22 @@ export function CreateRoomPage() {
                   </div>
                 )}
 
+                {quotaExhausted && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 p-3.5 text-sm text-red-300"
+                  >
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>
+                      Monthly free limit reached ({usage.limit}/{usage.limit} movies used on
+                      this account or device). Quota resets next month.
+                    </span>
+                  </div>
+                )}
+
                 <button
                   type="submit"
-                  disabled={creating}
+                  disabled={creating || quotaExhausted}
                   className="btn-primary w-full py-3.5 text-base"
                 >
                   {creating ? (

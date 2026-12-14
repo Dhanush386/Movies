@@ -10,9 +10,12 @@ import {
 import {
   validateChatMessage,
   validateDisplayName,
+  validateMaxParticipants,
   validatePlaybackPayload,
   validateRoomCode,
+  validateRoomSettingsPayload,
   validateStreamStatePayload,
+  validateVoiceStatePayload,
 } from '../utils/validation.js';
 
 export function createVercelApiApp({ roomService = null } = {}) {
@@ -62,6 +65,38 @@ export function createVercelApiApp({ roomService = null } = {}) {
     return next();
   }
 
+  function extractDeviceContext(req) {
+    const forwarded = req.headers['x-forwarded-for'];
+    const clientIp =
+      typeof forwarded === 'string' && forwarded.length > 0
+        ? forwarded.split(',')[0].trim()
+        : req.ip || '';
+    return {
+      deviceId: req.headers['x-device-id'] || '',
+      fingerprintHash: req.headers['x-device-fingerprint'] || '',
+      deviceLabel: req.headers['x-device-label'] || '',
+      ip: clientIp,
+    };
+  }
+
+  async function requireUserAuth(req, res, next) {
+    try {
+      const authHeader = req.headers.authorization || '';
+      const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+      const verified = await req.roomService.verifyUserToken(token);
+      if (verified.error) {
+        return res
+          .status(verified.status || 401)
+          .json({ ok: false, error: verified.error, code: 'AUTH_REQUIRED' });
+      }
+      req.user = verified.user;
+      req.deviceContext = extractDeviceContext(req);
+      return next();
+    } catch (err) {
+      return next(err);
+    }
+  }
+
   app.get('/api/health', (_req, res) => {
     res.status(200).json({
       status: 'ok',
@@ -69,6 +104,22 @@ export function createVercelApiApp({ roomService = null } = {}) {
       supabaseConfigured: isSupabaseConfigured(),
       timestamp: new Date().toISOString(),
     });
+  });
+
+  app.get('/api/account/usage', requireService, requireUserAuth, async (req, res, next) => {
+    try {
+      const summary = await req.roomService.getMonthlyUsage(
+        req.user.id,
+        req.deviceContext
+      );
+      return res.status(200).json({
+        ok: true,
+        user: req.user,
+        usage: req.roomService.formatUsagePublic(summary),
+      });
+    } catch (err) {
+      return next(err);
+    }
   });
 
   app.get('/api/rooms/:code/status', requireService, async (req, res, next) => {
@@ -95,22 +146,33 @@ export function createVercelApiApp({ roomService = null } = {}) {
     }
   });
 
-  app.post('/api/rooms/create', requireService, async (req, res, next) => {
+  app.post('/api/rooms/create', requireService, requireUserAuth, async (req, res, next) => {
     try {
       const nameCheck = validateDisplayName(req.body?.displayName);
       if (!nameCheck.valid) {
         return res.status(400).json({ ok: false, error: nameCheck.error });
       }
+      const maxCheck = validateMaxParticipants(req.body?.maxParticipants);
+      if (!maxCheck.valid) {
+        return res.status(400).json({ ok: false, error: maxCheck.error });
+      }
       const result = await req.roomService.createRoom(nameCheck.value, {
-        maxParticipants: req.body?.maxParticipants,
+        maxParticipants: maxCheck.value,
+        userId: req.user.id,
+        deviceContext: req.deviceContext,
       });
+      if (result.error) {
+        return res
+          .status(result.status || 403)
+          .json({ ok: false, error: result.error, code: result.code, usage: result.usage });
+      }
       return res.status(201).json(result);
     } catch (err) {
       return next(err);
     }
   });
 
-  app.post('/api/rooms/join', requireService, async (req, res, next) => {
+  app.post('/api/rooms/join', requireService, requireUserAuth, async (req, res, next) => {
     try {
       const codeCheck = validateRoomCode(req.body?.roomCode);
       if (!codeCheck.valid) {
@@ -123,12 +185,16 @@ export function createVercelApiApp({ roomService = null } = {}) {
       const result = await req.roomService.joinRoom(
         codeCheck.value,
         nameCheck.value,
-        req.body?.participantToken || null
+        req.body?.participantToken || null,
+        {
+          userId: req.user.id,
+          deviceContext: req.deviceContext,
+        }
       );
       if (result.error) {
         return res
           .status(result.status || 400)
-          .json({ ok: false, error: result.error, code: result.code });
+          .json({ ok: false, error: result.error, code: result.code, usage: result.usage });
       }
       return res.status(200).json(result);
     } catch (err) {
@@ -216,10 +282,14 @@ export function createVercelApiApp({ roomService = null } = {}) {
       if (!codeCheck.valid) {
         return res.status(400).json({ ok: false, error: codeCheck.error });
       }
+      const settingsCheck = validateRoomSettingsPayload(req.body);
+      if (!settingsCheck.valid) {
+        return res.status(400).json({ ok: false, error: settingsCheck.error });
+      }
       const result = await req.roomService.updateRoomSettings(
         codeCheck.value,
         req.body?.participantToken,
-        req.body
+        settingsCheck.value
       );
       if (result.error) {
         return res.status(result.status || 403).json({ ok: false, error: result.error });
@@ -230,7 +300,7 @@ export function createVercelApiApp({ roomService = null } = {}) {
     }
   });
 
-  app.post('/api/rooms/stream-state', requireService, async (req, res, next) => {
+  app.post('/api/rooms/stream-state', requireService, requireUserAuth, async (req, res, next) => {
     try {
       const codeCheck = validateRoomCode(req.body?.roomCode);
       if (!codeCheck.valid) {
@@ -243,10 +313,16 @@ export function createVercelApiApp({ roomService = null } = {}) {
       const result = await req.roomService.updateStreamState(
         codeCheck.value,
         req.body?.participantToken,
-        validation.value
+        validation.value,
+        {
+          userId: req.user.id,
+          deviceContext: req.deviceContext,
+        }
       );
       if (result.error) {
-        return res.status(result.status || 401).json({ ok: false, error: result.error });
+        return res
+          .status(result.status || 401)
+          .json({ ok: false, error: result.error, code: result.code, usage: result.usage });
       }
       return res.status(200).json(result);
     } catch (err) {
@@ -332,13 +408,14 @@ export function createVercelApiApp({ roomService = null } = {}) {
       if (!codeCheck.valid) {
         return res.status(400).json({ ok: false, error: codeCheck.error });
       }
+      const voiceCheck = validateVoiceStatePayload(req.body);
+      if (!voiceCheck.valid) {
+        return res.status(400).json({ ok: false, error: voiceCheck.error });
+      }
       const result = await req.roomService.updateVoiceState(
         codeCheck.value,
         req.body?.participantToken,
-        {
-          active: typeof req.body?.active === 'boolean' ? req.body.active : undefined,
-          muted: typeof req.body?.muted === 'boolean' ? req.body.muted : undefined,
-        }
+        voiceCheck.value
       );
       if (result.error) {
         return res.status(result.status || 401).json({ ok: false, error: result.error });
@@ -350,8 +427,14 @@ export function createVercelApiApp({ roomService = null } = {}) {
   });
 
   app.use((err, _req, res, _next) => {
+    if (err?.type === 'entity.parse.failed' || err?.status === 400) {
+      return res.status(400).json({ ok: false, error: 'Invalid JSON request body.' });
+    }
+    if (err?.type === 'entity.too.large' || err?.status === 413) {
+      return res.status(413).json({ ok: false, error: 'Request payload is too large.' });
+    }
     console.error('[CineSync API Error]', err);
-    res.status(500).json({ error: 'Internal server error.' });
+    return res.status(500).json({ ok: false, error: 'Internal server error.' });
   });
 
   return app;

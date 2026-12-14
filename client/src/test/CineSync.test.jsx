@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { LandingPage } from '../pages/LandingPage';
+import { LoginPage } from '../pages/LoginPage';
 import { CreateRoomPage } from '../pages/CreateRoomPage';
 import { JoinRoomPage } from '../pages/JoinRoomPage';
 import { WatchRoomPage } from '../pages/WatchRoomPage';
@@ -38,6 +39,26 @@ const mockWatchPartyState = {
   clearEndNotices: vi.fn(),
 };
 
+const mockSignIn = vi.fn();
+const mockSignUp = vi.fn();
+const mockAuthState = {
+  authEnabled: false,
+  user: null,
+  session: null,
+  loading: false,
+  usage: { limit: 5, moviesUsed: 0, moviesRemaining: 5, monthKey: '', resetsAt: '' },
+  usageLoading: false,
+  fetchUsage: vi.fn(),
+  updateUsage: vi.fn(),
+  signIn: mockSignIn,
+  signUp: mockSignUp,
+  signOut: vi.fn(),
+};
+
+vi.mock('../context/AuthContext', () => ({
+  useAuth: () => mockAuthState,
+}));
+
 vi.mock('../context/WatchPartyContext', () => ({
   useWatchParty: () => mockWatchPartyState,
 }));
@@ -54,6 +75,15 @@ describe('CineSync Frontend Component Tests', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockWatchPartyState.room = null;
+    mockAuthState.authEnabled = false;
+    mockAuthState.user = null;
+    mockAuthState.usage = {
+      limit: 5,
+      moviesUsed: 0,
+      moviesRemaining: 5,
+      monthKey: '',
+      resetsAt: '',
+    };
   });
 
   it('renders LandingPage with tagline, Create Room, and Join Room CTAs', () => {
@@ -259,5 +289,63 @@ describe('CineSync Frontend Component Tests', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Participants \(2\)/i }));
     expect(screen.getAllByText(/Watchers \(2\/6\)/i).length).toBeGreaterThan(0);
+  });
+
+  it('renders LoginPage with 5 free movies/month badge, validation, and Sign Up toggle', async () => {
+    mockAuthState.authEnabled = true;
+    mockSignIn.mockResolvedValueOnce({ user: { id: 'u1', email: 'test@gmail.com' } });
+
+    render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText(/5 movies\/month/i)).toBeInTheDocument();
+    const submitSignIn = () =>
+      screen.getAllByRole('button', { name: /^Sign In$/i })[1];
+
+    fireEvent.click(submitSignIn());
+    expect(screen.getByRole('alert')).toHaveTextContent(/valid email/i);
+
+    fireEvent.change(screen.getByLabelText(/Email Address/i), {
+      target: { value: 'test@gmail.com' },
+    });
+    fireEvent.change(screen.getByLabelText(/^Password$/i), {
+      target: { value: 'secret123' },
+    });
+    fireEvent.click(submitSignIn());
+
+    await waitFor(() => {
+      expect(mockSignIn).toHaveBeenCalledWith('test@gmail.com', 'secret123');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Sign Up Free/i }));
+    expect(
+      screen.getByRole('heading', { name: /Create Free Account/i })
+    ).toBeInTheDocument();
+  });
+
+  it('disables CreateRoomPage when monthly 5-movie limit is reached', () => {
+    mockAuthState.authEnabled = true;
+    mockAuthState.user = { id: 'u1', email: 'test@gmail.com' };
+    mockAuthState.usage = {
+      limit: 5,
+      moviesUsed: 5,
+      moviesRemaining: 0,
+      monthKey: '2026-12',
+      resetsAt: '',
+    };
+
+    render(
+      <MemoryRouter>
+        <CreateRoomPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/5\/5 movies used/i);
+    expect(
+      screen.getByRole('button', { name: /Generate Private Room/i })
+    ).toBeDisabled();
   });
 });

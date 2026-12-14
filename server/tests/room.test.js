@@ -68,6 +68,14 @@ describe('CineSync HTTP API & RoomManager unit tests', () => {
     expect(fourthUser.code).toBe('ROOM_FULL');
   });
 
+  it('rejects duplicate display names in the same room (case-insensitive)', () => {
+    const hostResult = roomManager.createRoom('Alice', 'sock-host', {
+      maxParticipants: 4,
+    });
+    const dup = roomManager.joinRoom(hostResult.room.code, 'alice', 'sock-guest');
+    expect(dup.code).toBe('DUPLICATE_NAME');
+  });
+
   it('resolves simultaneous playback commands with strictly increasing sequence numbers', () => {
     const host = roomManager.createRoom('Alice', 'sock-host');
     roomManager.joinRoom(host.room.code, 'Bob', 'sock-guest');

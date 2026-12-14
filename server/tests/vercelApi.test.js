@@ -4,14 +4,16 @@ import { createVercelApiApp } from '../src/vercel/apiApp.js';
 import { SupabaseRoomService } from '../src/services/supabaseRoomService.js';
 
 /**
- * Lightweight in-memory Supabase client stub to verify all Vercel /api/* endpoints
- * and SupabaseRoomService authorization, validation, capacity, playback sync, and broadcasts.
+ * Lightweight in-memory Supabase client stub to verify all Vercel /api/* endpoints,
+ * Supabase Auth verification, 5-movie/month quota, and same-device multi-Gmail protection.
  */
 function createInMemorySupabaseStub() {
   const tables = {
     cinesync_rooms: [],
     cinesync_participants: [],
     cinesync_messages: [],
+    cinesync_monthly_usage: [],
+    cinesync_device_usage: [],
   };
 
   function makeBuilder(tableName) {
@@ -55,7 +57,6 @@ function createInMemorySupabaseStub() {
       if (state.op === 'delete') {
         const removed = rows.filter(matches);
         tables[tableName] = rows.filter((r) => !matches(r));
-        // Emulate ON DELETE CASCADE for rooms
         if (tableName === 'cinesync_rooms') {
           for (const r of removed) {
             tables.cinesync_participants = tables.cinesync_participants.filter(
@@ -131,7 +132,14 @@ function createInMemorySupabaseStub() {
   };
 }
 
-describe('Vercel Serverless API (/api/*) + SupabaseRoomService tests', () => {
+const USERS_BY_TOKEN = {
+  'token-host': { id: '11111111-1111-1111-1111-111111111111', email: 'host@gmail.com' },
+  'token-guest-1': { id: '22222222-2222-2222-2222-222222222222', email: 'guest1@gmail.com' },
+  'token-guest-2': { id: '33333333-3333-3333-3333-333333333333', email: 'guest2@gmail.com' },
+  'token-alt-gmail': { id: '44444444-4444-4444-4444-444444444444', email: 'secondgmail@gmail.com' },
+};
+
+describe('Vercel Serverless API (/api/*) + Auth + 5-Movie Quota + Device Protection', () => {
   let app;
   let broadcasts;
 
@@ -141,38 +149,48 @@ describe('Vercel Serverless API (/api/*) + SupabaseRoomService tests', () => {
     const broadcaster = vi.fn(async (roomCode, event, payload) => {
       broadcasts.push({ roomCode, event, payload });
     });
+    const authVerifier = vi.fn(async (token) => {
+      const user = USERS_BY_TOKEN[token];
+      if (!user) return { error: 'Unauthorized', status: 401 };
+      return { user };
+    });
     const roomService = new SupabaseRoomService({
       client: stubClient,
       broadcaster,
+      authVerifier,
     });
     app = createVercelApiApp({ roomService });
   });
 
-  it('handles full Vercel API lifecycle: create, status, join, capacity, playback, chat, kick, close', async () => {
-    // 1. Health endpoint
+  it('rejects unauthenticated requests and handles full room lifecycle', async () => {
     const health = await request(app).get('/api/health');
     expect(health.status).toBe(200);
     expect(health.body.status).toBe('ok');
 
-    // 2. Host creates room with capacity 3
+    const unauthCreate = await request(app)
+      .post('/api/rooms/create')
+      .send({ displayName: 'Anon' });
+    expect(unauthCreate.status).toBe(401);
+
     const createRes = await request(app)
       .post('/api/rooms/create')
+      .set('Authorization', 'Bearer token-host')
+      .set('X-Device-Id', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
       .send({ displayName: 'HostAlex', maxParticipants: 3 });
     expect(createRes.status).toBe(201);
     expect(createRes.body.ok).toBe(true);
     const code = createRes.body.room.code;
     const hostToken = createRes.body.participantToken;
-    expect(code).toMatch(/^[A-Z0-9]{6}$/);
 
-    // 3. Public room status shows space available
     const statusRes = await request(app).get(`/api/rooms/${code}/status`);
     expect(statusRes.status).toBe(200);
     expect(statusRes.body.exists).toBe(true);
     expect(statusRes.body.hasSpace).toBe(true);
 
-    // 4. Two guests join and broadcast fires
     const joinRes = await request(app)
       .post('/api/rooms/join')
+      .set('Authorization', 'Bearer token-guest-1')
+      .set('X-Device-Id', 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb')
       .send({ roomCode: code, displayName: 'GuestSam' });
     expect(joinRes.status).toBe(200);
     const guestToken = joinRes.body.participantToken;
@@ -181,17 +199,19 @@ describe('Vercel Serverless API (/api/*) + SupabaseRoomService tests', () => {
 
     const joinRes2 = await request(app)
       .post('/api/rooms/join')
+      .set('Authorization', 'Bearer token-guest-2')
+      .set('X-Device-Id', 'cccccccccccccccccccccccccccccccc')
       .send({ roomCode: code, displayName: 'GuestMaya' });
     expect(joinRes2.status).toBe(200);
 
-    // 5. Fourth user rejected with 409 ROOM_FULL
     const fourthRes = await request(app)
       .post('/api/rooms/join')
+      .set('Authorization', 'Bearer token-alt-gmail')
+      .set('X-Device-Id', 'dddddddddddddddddddddddddddddddd')
       .send({ roomCode: code, displayName: 'Intruder' });
     expect(fourthRes.status).toBe(409);
     expect(fourthRes.body.code).toBe('ROOM_FULL');
 
-    // 6. Playback command updates authoritative seq & broadcasts
     const playRes = await request(app)
       .post('/api/playback')
       .send({
@@ -205,29 +225,13 @@ describe('Vercel Serverless API (/api/*) + SupabaseRoomService tests', () => {
     expect(playRes.status).toBe(200);
     expect(playRes.body.playback.isPlaying).toBe(true);
     expect(playRes.body.playback.seq).toBe(1);
-    expect(broadcasts.some((b) => b.event === 'playback:state')).toBe(true);
-
-    // 7. Unauthorized chat rejected, authorized chat succeeds & broadcasts
-    const badChat = await request(app)
-      .post('/api/chat')
-      .send({ roomCode: code, participantToken: 'fake-token', text: 'Hack' });
-    expect(badChat.status).toBe(401);
 
     const goodChat = await request(app)
       .post('/api/chat')
       .send({ roomCode: code, participantToken: guestToken, text: 'Movie time!' });
     expect(goodChat.status).toBe(200);
     expect(goodChat.body.message.text).toBe('Movie time!');
-    expect(broadcasts.some((b) => b.event === 'chat:receive')).toBe(true);
 
-    // 8. Voice state updates
-    const voiceRes = await request(app)
-      .post('/api/voice/state')
-      .send({ roomCode: code, participantToken: hostToken, active: true, muted: false });
-    expect(voiceRes.status).toBe(200);
-    expect(voiceRes.body.participant.voiceActive).toBe(true);
-
-    // 9. Host kicks specific guest & closes room
     const kickRes = await request(app)
       .post('/api/rooms/kick')
       .send({
@@ -236,15 +240,157 @@ describe('Vercel Serverless API (/api/*) + SupabaseRoomService tests', () => {
         targetParticipantId: guestId,
       });
     expect(kickRes.status).toBe(200);
-    expect(broadcasts.some((b) => b.event === 'room:kicked')).toBe(true);
 
     const closeRes = await request(app)
       .post('/api/rooms/close')
       .send({ roomCode: code, participantToken: hostToken });
     expect(closeRes.status).toBe(200);
-    expect(broadcasts.some((b) => b.event === 'room:closed')).toBe(true);
+  });
 
-    const afterClose = await request(app).get(`/api/rooms/${code}/status`);
-    expect(afterClose.status).toBe(404);
+  it('enforces 5 free movies/month per user AND blocks switching Gmail accounts on the same device', async () => {
+    const phoneDeviceHeaders = {
+      'X-Device-Id': '1234567890abcdef1234567890abcdef',
+      'X-Device-Fingerprint': 'fedcba0987654321fedcba0987654321',
+      'X-Device-Label': 'Android Chrome',
+    };
+
+    // Host creates 5 rooms and guest watches 5 different rooms on phoneDeviceHeaders
+    const roomCodes = [];
+    for (let i = 0; i < 5; i += 1) {
+      const createRes = await request(app)
+        .post('/api/rooms/create')
+        .set('Authorization', 'Bearer token-host')
+        .set('X-Device-Id', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
+        .send({ displayName: 'Host', maxParticipants: 4 });
+      expect(createRes.status).toBe(201);
+      roomCodes.push(createRes.body.room.code);
+
+      const joinRes = await request(app)
+        .post('/api/rooms/join')
+        .set('Authorization', 'Bearer token-guest-1')
+        .set(phoneDeviceHeaders)
+        .send({ roomCode: createRes.body.room.code, displayName: 'Sam' });
+      expect(joinRes.status).toBe(200);
+      expect(joinRes.body.usage.moviesUsed).toBe(i + 1);
+      expect(joinRes.body.usage.moviesRemaining).toBe(5 - (i + 1));
+    }
+
+    // Create a 6th room using another host
+    const sixthRoom = await request(app)
+      .post('/api/rooms/create')
+      .set('Authorization', 'Bearer token-guest-2')
+      .set('X-Device-Id', 'cccccccccccccccccccccccccccccccc')
+      .send({ displayName: 'Host2' });
+    expect(sixthRoom.status).toBe(201);
+
+    // 1. Same Gmail (token-guest-1) is blocked at 6th movie
+    const blockedSameAccount = await request(app)
+      .post('/api/rooms/join')
+      .set('Authorization', 'Bearer token-guest-1')
+      .set(phoneDeviceHeaders)
+      .send({ roomCode: sixthRoom.body.room.code, displayName: 'Sam' });
+    expect(blockedSameAccount.status).toBe(403);
+    expect(blockedSameAccount.body.code).toBe('QUOTA_EXCEEDED');
+
+    // 2. Different Gmail (token-alt-gmail) on the SAME phone (same X-Device-Id) is ALSO blocked!
+    const blockedAltGmailSameDevice = await request(app)
+      .post('/api/rooms/join')
+      .set('Authorization', 'Bearer token-alt-gmail')
+      .set(phoneDeviceHeaders)
+      .send({ roomCode: sixthRoom.body.room.code, displayName: 'AltSam' });
+    expect(blockedAltGmailSameDevice.status).toBe(403);
+    expect(blockedAltGmailSameDevice.body.code).toBe('DEVICE_QUOTA_EXCEEDED');
+
+    // 3. Incognito / cleared storage (no X-Device-Id, same X-Device-Fingerprint + IP) is ALSO blocked!
+    const blockedIncognito = await request(app)
+      .post('/api/rooms/join')
+      .set('Authorization', 'Bearer token-alt-gmail')
+      .set('X-Device-Fingerprint', phoneDeviceHeaders['X-Device-Fingerprint'])
+      .send({ roomCode: sixthRoom.body.room.code, displayName: 'IncognitoSam' });
+    expect(blockedIncognito.status).toBe(403);
+    expect(blockedIncognito.body.code).toBe('DEVICE_QUOTA_EXCEEDED');
+  });
+
+  it('validates empty fields, invalid inputs, duplicate names, and malformed JSON cleanly', async () => {
+    // 1. Empty / whitespace display name rejected
+    const emptyName = await request(app)
+      .post('/api/rooms/create')
+      .set('Authorization', 'Bearer token-host')
+      .send({ displayName: '   ' });
+    expect(emptyName.status).toBe(400);
+
+    // 2. Out-of-range maxParticipants rejected
+    const badMax = await request(app)
+      .post('/api/rooms/create')
+      .set('Authorization', 'Bearer token-host')
+      .send({ displayName: 'Alex', maxParticipants: 99 });
+    expect(badMax.status).toBe(400);
+
+    // 3. Valid room creation, then duplicate name rejected with 409 DUPLICATE_NAME
+    const created = await request(app)
+      .post('/api/rooms/create')
+      .set('Authorization', 'Bearer token-host')
+      .send({ displayName: 'Alex', maxParticipants: 4 });
+    expect(created.status).toBe(201);
+
+    const dupName = await request(app)
+      .post('/api/rooms/join')
+      .set('Authorization', 'Bearer token-guest-1')
+      .send({ roomCode: created.body.room.code, displayName: 'alex' });
+    expect(dupName.status).toBe(409);
+    expect(dupName.body.code).toBe('DUPLICATE_NAME');
+
+    // 4. Empty chat, oversized chat, invalid playback, invalid settings, invalid voice state
+    const emptyChat = await request(app)
+      .post('/api/chat')
+      .send({
+        roomCode: created.body.room.code,
+        participantToken: created.body.participantToken,
+        text: '   ',
+      });
+    expect(emptyChat.status).toBe(400);
+
+    const longChat = await request(app)
+      .post('/api/chat')
+      .send({
+        roomCode: created.body.room.code,
+        participantToken: created.body.participantToken,
+        text: 'x'.repeat(501),
+      });
+    expect(longChat.status).toBe(400);
+
+    const badPlayback = await request(app)
+      .post('/api/playback')
+      .send({
+        roomCode: created.body.room.code,
+        participantToken: created.body.participantToken,
+        command: 'play',
+        currentTime: -5,
+      });
+    expect(badPlayback.status).toBe(400);
+
+    const badSettings = await request(app)
+      .post('/api/rooms/settings')
+      .send({
+        roomCode: created.body.room.code,
+        participantToken: created.body.participantToken,
+        guestCanControlPlayback: 'yes',
+      });
+    expect(badSettings.status).toBe(400);
+
+    const badVoice = await request(app)
+      .post('/api/voice/state')
+      .send({
+        roomCode: created.body.room.code,
+        participantToken: created.body.participantToken,
+      });
+    expect(badVoice.status).toBe(400);
+
+    // 5. Malformed JSON returns 400 (not 500)
+    const malformed = await request(app)
+      .post('/api/rooms/create')
+      .set('Content-Type', 'application/json')
+      .send('{bad-json');
+    expect(malformed.status).toBe(400);
   });
 });

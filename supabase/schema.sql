@@ -1,5 +1,5 @@
 -- CineSync Supabase Postgres Schema
--- Run this SQL once in your Supabase Dashboard -> SQL Editor.
+-- Run this SQL once in your Supabase Dashboard -> SQL Editor (or via migration).
 
 create table if not exists public.cinesync_rooms (
   code text primary key,
@@ -40,8 +40,31 @@ create table if not exists public.cinesync_messages (
 create index if not exists idx_cinesync_messages_room_ts
   on public.cinesync_messages(room_code, timestamp asc);
 
+create table if not exists public.cinesync_monthly_usage (
+  user_id uuid not null,
+  month_key text not null,
+  movies_used integer not null default 0,
+  watched_keys jsonb not null default '[]'::jsonb,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, month_key)
+);
+
+create table if not exists public.cinesync_device_usage (
+  device_key text not null,
+  month_key text not null,
+  movies_used integer not null default 0,
+  watched_keys jsonb not null default '[]'::jsonb,
+  linked_user_ids jsonb not null default '[]'::jsonb,
+  device_label text not null default '',
+  fingerprint_hash text not null default '',
+  updated_at timestamptz not null default now(),
+  primary key (device_key, month_key)
+);
+
 -- Security: Enable Row Level Security (RLS) with no public anon policies.
 -- All reads/writes occur strictly through Vercel /api/* Serverless Functions using SUPABASE_SERVICE_ROLE_KEY.
 alter table public.cinesync_rooms enable row level security;
 alter table public.cinesync_participants enable row level security;
 alter table public.cinesync_messages enable row level security;
+alter table public.cinesync_monthly_usage enable row level security;
+alter table public.cinesync_device_usage enable row level security;
