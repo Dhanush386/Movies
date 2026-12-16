@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { PRICING_PLANS, QUOTA_LIMITS } from '@shared/events';
+import { RealisticHero3D } from '../components/RealisticHero3D';
 import { useAuth } from '../context/AuthContext';
 
 const WATCHERS = [
@@ -85,16 +86,14 @@ export function LandingPage() {
       try {
         delete document.documentElement.dataset.ready;
         window.tasteBackgrounds?.detect?.();
-        const [sys, mot, prod, printAuto] = await Promise.all([
+        const [sys, mot, printAuto] = await Promise.all([
           importPublicAsset('system.js'),
           importPublicAsset('motion/motion.js'),
-          importPublicAsset('objects/product-render/auto.js'),
           importPublicAsset('objects/_print-core/auto.js'),
         ]);
         if (cancelled) return;
         sys.default?.init?.();
         mot.refresh?.();
-        prod.mountAll?.();
         printAuto.mountAll?.();
       } catch {
         document.documentElement.dataset.ready = '1';
@@ -273,29 +272,7 @@ export function LandingPage() {
               </div>
 
               <div className="hero__media span-6 start-7">
-                <div
-                  style={{ position: 'absolute', inset: 0, zIndex: 0 }}
-                  data-fx="gradient-mesh"
-                  data-fx-seed="3"
-                  data-fx-params='{"speed":0.22}'
-                />
-                <div
-                  id="hero-projector"
-                  className="frame"
-                  style={{
-                    position: 'relative',
-                    zIndex: 1,
-                    width: '100%',
-                    height: '100%',
-                    cursor: 'pointer',
-                  }}
-                  data-product="assets/objects/product-render/specs/cinesync-projector.json"
-                  data-product-place="stage"
-                  data-product-view="three-quarter"
-                  data-product-color="cobalt"
-                  data-product-mode="live"
-                  aria-label="Interactive 3D CineSync Cinema Projector streaming to mobile devices"
-                />
+                <RealisticHero3D />
               </div>
             </div>
           </div>

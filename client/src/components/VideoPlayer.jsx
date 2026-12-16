@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { ROLES, STREAM_STATUS } from '@shared/events';
 import { formatDuration } from '../utils/formatters';
+import { TheaterStage3D } from './TheaterStage3D';
 
 const STATUS_BADGE_MAP = {
   [STREAM_STATUS.IDLE]: { label: 'No movie loaded', color: 'bg-zinc-700/70 text-zinc-200' },
@@ -241,14 +242,7 @@ export function VideoPlayer({
       }
     >
       {!isFullscreen && theater3D && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -inset-4 -z-10 rounded-3xl opacity-80 blur-2xl"
-          style={{
-            background:
-              'radial-gradient(65% 55% at 50% 45%, rgba(31, 45, 230, 0.34), rgba(11, 12, 14, 0) 75%)',
-          }}
-        />
+        <TheaterStage3D videoRef={activeVideoRef} isPlaying={playback.isPlaying} />
       )}
       <div
         className={
