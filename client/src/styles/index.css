@@ -124,15 +124,116 @@
   }
 
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-[#1f2de6] px-5 py-3 text-sm font-medium text-white transition-all duration-150 hover:bg-[#1924bd] active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-[#1f2de6] px-5 py-3 text-sm font-medium text-white transition-all duration-150 hover:bg-[#1924bd] active:translate-y-[2px] disabled:cursor-not-allowed disabled:opacity-50;
+    box-shadow: 0 4px 0 #131cb8, 0 12px 24px -8px rgba(31, 45, 230, 0.38);
+  }
+
+  .btn-primary:active:not(:disabled) {
+    box-shadow: 0 2px 0 #131cb8, 0 6px 14px -6px rgba(31, 45, 230, 0.35);
   }
 
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-black/15 bg-white px-5 py-3 text-sm font-medium text-[#0b0c0e] transition-all duration-150 hover:border-black/30 hover:bg-[#f6f7f9] active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-black/15 bg-white px-5 py-3 text-sm font-medium text-[#0b0c0e] transition-all duration-150 hover:border-black/30 hover:bg-[#f6f7f9] active:translate-y-[1px] disabled:cursor-not-allowed disabled:opacity-50;
+    box-shadow: 0 3px 0 rgba(11, 12, 14, 0.1), 0 8px 18px -8px rgba(11, 12, 14, 0.14);
   }
 
   .btn-theater-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-cinema-border bg-cinema-elevated px-5 py-3 text-sm font-medium text-zinc-100 transition-all duration-150 hover:border-zinc-500 hover:bg-zinc-800 active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-cinema-border bg-cinema-elevated px-5 py-3 text-sm font-medium text-zinc-100 transition-all duration-150 hover:border-zinc-500 hover:bg-zinc-800 active:translate-y-[1px] disabled:cursor-not-allowed disabled:opacity-50;
+    box-shadow: 0 3px 0 rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+}
+
+/* 3D Spatial Perspective & Tactile Cinema Surfaces */
+.stage-3d-perspective {
+  perspective: 1300px;
+}
+
+.card-3d-surface {
+  --rx: 0deg;
+  --ry: 0deg;
+  --mx: 50%;
+  --my: 20%;
+  position: relative;
+  transform-style: preserve-3d;
+  transform: rotateX(var(--rx)) rotateY(var(--ry));
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease;
+  box-shadow:
+    0 28px 60px -18px rgba(11, 12, 14, 0.2),
+    0 6px 16px -4px rgba(11, 12, 14, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.card-3d-surface::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(
+    420px circle at var(--mx) var(--my),
+    rgba(255, 255, 255, 0.26),
+    transparent 60%
+  );
+  opacity: 0.7;
+}
+
+.theater-stage-3d {
+  perspective: 1500px;
+}
+
+.theater-screen-3d {
+  transform-style: preserve-3d;
+  transform: rotateX(1.1deg) translateZ(0);
+  box-shadow:
+    0 34px 90px -20px rgba(0, 0, 0, 0.92),
+    0 0 80px -22px rgba(31, 45, 230, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 280ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .theater-stage-3d:hover .theater-screen-3d {
+    transform: rotateX(0.35deg) translateZ(10px);
+    box-shadow:
+      0 40px 100px -18px rgba(0, 0, 0, 0.95),
+      0 0 96px -18px rgba(31, 45, 230, 0.48),
+      inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  }
+}
+
+.theater-deck-3d {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 12px 30px -12px rgba(0, 0, 0, 0.75);
+}
+
+.cinema-3d-frame {
+  position: relative;
+  border-radius: 18px;
+  transform: perspective(1400px) rotateY(-5deg) rotateX(2.5deg);
+  box-shadow:
+    0 32px 72px -18px rgba(0, 0, 0, 0.65),
+    0 0 0 1px rgba(255, 255, 255, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (max-width: 1023px) {
+  .cinema-3d-frame {
+    transform: none;
+  }
+}
+
+/* Hide duplicate fx pause button behind interactive 3D hero projector */
+#top .hero__media > [data-fx] > button {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-3d-surface,
+  .theater-screen-3d,
+  .cinema-3d-frame {
+    transform: none !important;
   }
 }
 

@@ -1,0 +1,67 @@
+{
+  "id": "cinesync-projector",
+  "name": "CineSync 4K Cinema Projector",
+  "label": "Anodized cinema projector hub on an articulated gimbal stand with an optical lens assembly and cobalt sync ring",
+  "units": "m",
+  "angle": -34,
+  "camera": { "elev": 14 },
+  "turn": { "mode": "sway", "amp": 22, "period": 20 },
+  "click": "light",
+  "pool": { "at": [0.28, 0.0, 0.0], "r": 0.22 },
+  "colors": [
+    { "id": "cobalt", "name": "Cobalt Blue", "accent": "#1f2de6" },
+    { "id": "obsidian", "name": "Carbon Black", "accent": "#2b303a" },
+    { "id": "steel", "name": "Titanium Slate", "accent": "#4d6480" }
+  ],
+  "views": {
+    "detail-lens": {
+      "part": ["lens barrel", "focus ring", "chrome bezel", "optical glass", "front ring"],
+      "angle": -26,
+      "elev": 12,
+      "margin": 1.28
+    }
+  },
+  "supports": ["three-quarter", "front", "side", "top", "detail-lens"],
+  "make": {
+    "variants": ["three-quarter", "front", "side", "detail-lens"],
+    "grounds": ["light", "dark"]
+  },
+  "materials": {
+    "shell": { "kind": "metal", "color": "#21252d", "finish": "satin" },
+    "chassis": { "kind": "paint", "color": "#14161b", "finish": "matte" },
+    "alloy": { "kind": "metal", "color": "#c7cdd6", "finish": "satin" },
+    "chrome": { "kind": "chrome" },
+    "ring": { "kind": "paint", "color": "accent", "finish": "gloss" },
+    "lensGlow": { "kind": "light", "color": "#9db4ff" },
+    "rubber": { "kind": "rubber", "color": "#111216" }
+  },
+  "parts": [
+    { "name": "base foot", "type": "cylinder", "at": [0, 0.011, 0], "r": 0.135, "h": 0.022, "round": 0.008, "mat": "shell" },
+    { "name": "base pad", "type": "cylinder", "at": [0, 0.002, 0], "r": 0.128, "h": 0.004, "round": 0.001, "mat": "rubber" },
+    { "name": "stem neck", "type": "cylinder", "at": [-0.01, 0.055, 0], "r": 0.022, "h": 0.078, "round": 0.006, "mat": "alloy" },
+    { "name": "yoke bridge", "type": "beam", "from": [-0.01, 0.095, -0.145], "to": [-0.01, 0.095, 0.145], "w": 0.022, "d": 0.018, "round": 0.005, "mat": "shell" },
+    { "name": "yoke arm left", "type": "beam", "from": [-0.01, 0.095, 0.138], "to": [-0.01, 0.235, 0.138], "w": 0.022, "d": 0.016, "round": 0.005, "mat": "shell" },
+    { "name": "yoke arm right", "type": "beam", "from": [-0.01, 0.095, -0.138], "to": [-0.01, 0.235, -0.138], "w": 0.022, "d": 0.016, "round": 0.005, "mat": "shell" },
+    { "name": "pivot left", "type": "joint", "at": [-0.01, 0.235, 0.142], "axis": "z", "r": 0.021, "w": 0.024, "mat": "alloy", "capMat": "chrome" },
+    { "name": "pivot right", "type": "joint", "at": [-0.01, 0.235, -0.142], "axis": "z", "r": 0.021, "w": 0.024, "mat": "alloy", "capMat": "chrome" },
+
+    { "name": "main body", "type": "box", "at": [-0.01, 0.245, 0], "size": [0.27, 0.165, 0.23], "round": 0.026, "seams": [-0.45, 0.45], "seamWidth": 0.004, "seamDepth": 0.003, "mat": "shell" },
+    { "name": "top deck plate", "type": "panel", "at": [-0.01, 0.33, 0], "size": [0.21, 0.008, 0.18], "round": 0.004, "mat": "chassis" },
+    { "name": "rear grill", "type": "box", "at": [-0.142, 0.245, 0], "size": [0.016, 0.115, 0.18], "round": 0.005, "seams": [-0.6, -0.3, 0, 0.3, 0.6], "seamWidth": 0.004, "seamDepth": 0.004, "mat": "chassis" },
+    { "name": "accent stripe", "type": "box", "at": [-0.01, 0.245, 0], "size": [0.274, 0.012, 0.234], "round": 0.005, "mat": "ring" },
+
+    { "name": "front face", "type": "box", "at": [0.122, 0.245, 0], "size": [0.018, 0.135, 0.195], "round": 0.01, "mat": "chassis" },
+    { "name": "lens housing", "type": "cylinder", "at": [0.142, 0.245, 0.018], "axis": "x", "r": 0.062, "h": 0.044, "round": 0.008, "mat": "shell" },
+    { "name": "front ring", "type": "torus", "at": [0.165, 0.245, 0.018], "axis": "x", "R": 0.058, "r": 0.006, "mat": "ring" },
+    { "name": "lens barrel", "type": "cylinder", "at": [0.178, 0.245, 0.018], "axis": "x", "r": 0.049, "h": 0.036, "round": 0.004, "mat": "chassis" },
+    { "name": "focus ring", "type": "torus", "at": [0.182, 0.245, 0.018], "axis": "x", "R": 0.051, "r": 0.0045, "mat": "alloy" },
+    { "name": "chrome bezel", "type": "torus", "at": [0.197, 0.245, 0.018], "axis": "x", "R": 0.044, "r": 0.0035, "mat": "chrome" },
+    { "name": "optical glass", "type": "sphere", "at": [0.188, 0.245, 0.018], "r": 0.036, "mat": "lensGlow" },
+
+    { "name": "sensor eye", "type": "cylinder", "at": [0.132, 0.275, -0.068], "axis": "x", "r": 0.012, "h": 0.008, "round": 0.002, "mat": "chrome" },
+    { "name": "sync dial", "type": "cylinder", "at": [0.045, 0.34, 0.045], "r": 0.024, "h": 0.014, "round": 0.003, "mat": "alloy" },
+    { "name": "dial ring", "type": "torus", "at": [0.045, 0.345, 0.045], "axis": "y", "R": 0.023, "r": 0.0028, "mat": "ring" },
+    { "name": "play button", "type": "cylinder", "at": [0.045, 0.34, -0.04], "r": 0.013, "h": 0.012, "round": 0.003, "mat": "ring" },
+    { "name": "rear port", "type": "cylinder", "at": [-0.15, 0.195, -0.048], "axis": "x", "r": 0.008, "h": 0.01, "round": 0.002, "mat": "chrome" }
+  ]
+}

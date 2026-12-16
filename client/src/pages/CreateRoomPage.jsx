@@ -12,6 +12,8 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { Navbar } from '../components/Navbar';
+import { SpatialStage3D } from '../components/SpatialStage3D';
+import { TiltPanel3D } from '../components/TiltPanel3D';
 import { UpgradeModal } from '../components/UpgradeModal';
 import { UsageQuotaCard } from '../components/UsageQuotaCard';
 import { useAuth } from '../context/AuthContext';
@@ -138,13 +140,20 @@ export function CreateRoomPage() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#eef0f3] text-[#0b0c0e]">
+    <div className="relative min-h-screen flex flex-col overflow-hidden bg-[#eef0f3] text-[#0b0c0e]">
+      <SpatialStage3D
+        effect="dotted-globe"
+        theme="light"
+        seed="7"
+        className="fixed inset-0 z-0 opacity-70"
+      />
       <Navbar />
 
-      <main className="flex flex-1 items-center justify-center px-4 py-10 sm:px-6">
-        <div className="w-full max-w-lg">
+      <main className="relative z-10 flex flex-1 items-center justify-center px-4 py-10 sm:px-6">
+        <div className="w-full max-w-md">
           {!createdRoom ? (
-            <div className="glass-card p-6 sm:p-8">
+            <TiltPanel3D>
+              <div className="glass-card p-6 sm:p-8">
               <div className="mb-6 flex items-center gap-3">
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#1f2de6]/10 text-[#1f2de6]">
                   <Film className="h-5 w-5" />
@@ -285,9 +294,11 @@ export function CreateRoomPage() {
                     : 'Connecting to signaling server...'}
                 </div>
               </form>
-            </div>
+              </div>
+            </TiltPanel3D>
           ) : (
-            <div className="glass-card p-6 sm:p-8">
+            <TiltPanel3D>
+              <div className="glass-card p-6 sm:p-8">
               <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-600/25 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800">
                 <span className="h-2 w-2 rounded-full bg-emerald-600" />
                 Private Room Ready
@@ -360,7 +371,8 @@ export function CreateRoomPage() {
                 Enter Watch Room &amp; Select Movie
                 <ArrowRight className="h-4 w-4" />
               </button>
-            </div>
+              </div>
+            </TiltPanel3D>
           )}
         </div>
       </main>

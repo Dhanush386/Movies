@@ -85,13 +85,17 @@ export function LandingPage() {
       try {
         delete document.documentElement.dataset.ready;
         window.tasteBackgrounds?.detect?.();
-        const [sys, mot] = await Promise.all([
+        const [sys, mot, prod, printAuto] = await Promise.all([
           importPublicAsset('system.js'),
           importPublicAsset('motion/motion.js'),
+          importPublicAsset('objects/product-render/auto.js'),
+          importPublicAsset('objects/_print-core/auto.js'),
         ]);
         if (cancelled) return;
         sys.default?.init?.();
         mot.refresh?.();
+        prod.mountAll?.();
+        printAuto.mountAll?.();
       } catch {
         document.documentElement.dataset.ready = '1';
       }
@@ -268,93 +272,30 @@ export function LandingPage() {
                 </div>
               </div>
 
-              <div
-                className="hero__media span-6 start-7"
-                role="img"
-                aria-label="CineSync desktop watch room streaming a movie over WebRTC"
-              >
+              <div className="hero__media span-6 start-7">
                 <div
                   style={{ position: 'absolute', inset: 0, zIndex: 0 }}
                   data-fx="gradient-mesh"
                   data-fx-seed="3"
                   data-fx-params='{"speed":0.22}'
                 />
-                <div className="stage stage--fade-br">
-                  <div
-                    className="at-corner to-edge"
-                    style={{ '--ax': '44px', '--ay': '44px' }}
-                  >
-                    <div
-                      className="ui ui-panel ui-win"
-                      data-ui="window"
-                      data-ui-still
-                      data-open="Playing"
-                      data-work="Syncing"
-                      data-done="Aligned"
-                    >
-                      <div className="ui-win__bar">
-                        <span className="ui-dots" aria-hidden="true">
-                          <i />
-                          <i />
-                          <i />
-                        </span>
-                        <span className="ui-win__crumb">
-                          Room K7M2P9 <i>/</i> <b>HD</b>
-                        </span>
-                        <span className="ui-spacer" />
-                        <span className="ui-win__search" aria-hidden="true">
-                          <span className="ui-win__ph">600 ms buffer</span>
-                        </span>
-                      </div>
-                      <div className="ui-win__body">
-                        <nav className="ui-win__side" aria-hidden="true">
-                          <span className="ui-win__nav is-on">
-                            Stream<em>2</em>
-                          </span>
-                          <span className="ui-win__nav">
-                            Voice<em>On</em>
-                          </span>
-                          <span className="ui-win__nav">
-                            Chat<em>4</em>
-                          </span>
-                          <span className="ui-win__label">Tracks</span>
-                          <span className="ui-win__nav">Video 1080p</span>
-                          <span className="ui-win__nav">Audio Stereo</span>
-                        </nav>
-                        <div className="ui-win__main">
-                          <div className="ui-win__cols" aria-hidden="true">
-                            <span>Participant</span>
-                            <span>Stream state</span>
-                            <span>Sync</span>
-                            <span>Time</span>
-                          </div>
-                          <ul className="ui-win__rows">
-                            {WATCHERS.slice(0, 6).map((row) => (
-                              <li key={row.name} className="ui-win__row" data-row>
-                                <span className="ui-avatar" data-tone={row.tone}>
-                                  {row.initials}
-                                </span>
-                                <span className="ui-win__who">{row.name}</span>
-                                <span className="ui-win__sub">{row.sub}</span>
-                                <span className={`ui-win__st ${row.stClass}`} data-st>
-                                  {row.st}
-                                </span>
-                                <span className="ui-win__age">{row.age}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-                <div className="ly-float">
-                  <div className="ly-float__row">
-                    <span className="ly-live">WebRTC + TURN</span>
-                    <span>1080p HD</span>
-                  </div>
-                  <div className="ly-float__title">Direct laptop-to-mobile stream</div>
-                </div>
+                <div
+                  id="hero-projector"
+                  className="frame"
+                  style={{
+                    position: 'relative',
+                    zIndex: 1,
+                    width: '100%',
+                    height: '100%',
+                    cursor: 'pointer',
+                  }}
+                  data-product="assets/objects/product-render/specs/cinesync-projector.json"
+                  data-product-place="stage"
+                  data-product-view="three-quarter"
+                  data-product-color="cobalt"
+                  data-product-mode="live"
+                  aria-label="Interactive 3D CineSync Cinema Projector streaming to mobile devices"
+                />
               </div>
             </div>
           </div>
@@ -508,71 +449,12 @@ export function LandingPage() {
                     data-fx-seed="11"
                     data-fx-params='{"drift":0}'
                   >
-                    <div className="stage stage--fade-b">
-                      <div
-                        className="at-rise fit to-edge"
-                        style={{ '--fit-max': '400px', '--ax': 'max(24px, 50% - 200px)', '--ay': '32px' }}
-                        data-ui-loop
-                      >
-                        <div
-                          className="ui ui-panel ui-stat"
-                          data-ui="stat"
-                          data-from="94"
-                          data-to="99"
-                          data-suffix="%"
-                          data-ui-opts='{"fill":true}'
-                        >
-                          <div className="ui-stat__head">
-                            <div className="ui-stat__top">
-                              <span className="ui-stat__label">1080p frame delivery</span>
-                              <span className="ui-stat__range">Direct P2P + TURN</span>
-                            </div>
-                            <div className="ui-stat__line">
-                              <span className="ui-stat__num" data-stat-num>
-                                99%
-                              </span>
-                              <span className="ui-chip ui-chip--plain ui-stat__delta">
-                                600 ms jitter buffer
-                              </span>
-                            </div>
-                          </div>
-                          <div className="ui-stat__chart">
-                            <svg
-                              className="ui-stat__svg"
-                              viewBox="0 0 400 120"
-                              preserveAspectRatio="none"
-                              aria-hidden="true"
-                            >
-                              <path
-                                className="ui-stat__grid"
-                                d="M0 30.5H400M0 60.5H400M0 90.5H400"
-                              />
-                              <g className="ui-stat__bars">
-                                <rect rx="3" x="0" y="34" width="21" height="86" />
-                                <rect rx="3" x="29" y="28" width="21" height="92" />
-                                <rect rx="3" x="58" y="30" width="21" height="90" />
-                                <rect rx="3" x="87" y="24" width="21" height="96" />
-                                <rect rx="3" x="116" y="26" width="21" height="94" />
-                                <rect rx="3" x="145" y="20" width="21" height="100" />
-                                <rect rx="3" x="174" y="22" width="21" height="98" />
-                                <rect rx="3" x="204" y="18" width="21" height="102" />
-                                <rect rx="3" x="233" y="21" width="21" height="99" />
-                                <rect rx="3" x="262" y="17" width="21" height="103" />
-                                <rect rx="3" x="291" y="19" width="21" height="101" />
-                                <rect rx="3" x="320" y="16" width="21" height="104" />
-                                <rect rx="3" x="349" y="15" width="21" height="105" />
-                                <rect rx="3" x="378" y="12" width="21" height="108" />
-                              </g>
-                            </svg>
-                            <div className="ui-stat__axis" aria-hidden="true">
-                              <span>Start</span>
-                              <span>Mid-film</span>
-                              <span>Live</span>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
+                    <div
+                      data-print="print-globe"
+                      data-print-place="card"
+                      data-print-params='{"effect":"render"}'
+                      aria-label="Interactive 3D Earth showing peer-to-peer WebRTC relay routes across regions"
+                    />
                   </div>
                 </article>
 

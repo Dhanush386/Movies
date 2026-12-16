@@ -3,6 +3,8 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { AlertCircle, ArrowRight, CheckCircle2, CreditCard, Loader2, Users } from 'lucide-react';
 import { ROOM_CONSTRAINTS } from '@shared/events';
 import { Navbar } from '../components/Navbar';
+import { SpatialStage3D } from '../components/SpatialStage3D';
+import { TiltPanel3D } from '../components/TiltPanel3D';
 import { UpgradeModal } from '../components/UpgradeModal';
 import { UsageQuotaCard } from '../components/UsageQuotaCard';
 import { useAuth } from '../context/AuthContext';
@@ -102,12 +104,19 @@ export function JoinRoomPage() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#eef0f3] text-[#0b0c0e]">
+    <div className="relative min-h-screen flex flex-col overflow-hidden bg-[#eef0f3] text-[#0b0c0e]">
+      <SpatialStage3D
+        effect="dotted-globe"
+        theme="light"
+        seed="13"
+        className="fixed inset-0 z-0 opacity-70"
+      />
       <Navbar />
 
-      <main className="flex flex-1 items-center justify-center px-4 py-10 sm:px-6">
+      <main className="relative z-10 flex flex-1 items-center justify-center px-4 py-10 sm:px-6">
         <div className="w-full max-w-md">
-          <div className="glass-card p-6 sm:p-8">
+          <TiltPanel3D>
+            <div className="glass-card p-6 sm:p-8">
             <div className="mb-6 flex items-center gap-3">
               <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#1f2de6]/10 text-[#1f2de6]">
                 <Users className="h-5 w-5" />
@@ -253,7 +262,8 @@ export function JoinRoomPage() {
                 )}
               </button>
             </form>
-          </div>
+            </div>
+          </TiltPanel3D>
         </div>
       </main>
       <UpgradeModal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />

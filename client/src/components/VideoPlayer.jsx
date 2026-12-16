@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
+  Box,
   Loader2,
   Maximize,
   Minimize,
@@ -57,6 +58,7 @@ export function VideoPlayer({
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [buffering, setBuffering] = useState(false);
   const [videoRes, setVideoRes] = useState('');
+  const [theater3D, setTheater3D] = useState(true);
 
   const isHost = role === ROLES.HOST;
   const activeVideoRef = isHost ? hostVideoRef : guestVideoRef;
@@ -233,9 +235,30 @@ export function VideoPlayer({
       className={
         isFullscreen
           ? 'relative flex h-screen w-screen flex-col overflow-hidden bg-black'
+          : theater3D
+          ? 'theater-stage-3d relative flex flex-col rounded-2xl'
           : 'flex flex-col overflow-hidden rounded-2xl border border-cinema-border bg-black shadow-cinema'
       }
     >
+      {!isFullscreen && theater3D && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -inset-4 -z-10 rounded-3xl opacity-80 blur-2xl"
+          style={{
+            background:
+              'radial-gradient(65% 55% at 50% 45%, rgba(31, 45, 230, 0.34), rgba(11, 12, 14, 0) 75%)',
+          }}
+        />
+      )}
+      <div
+        className={
+          isFullscreen
+            ? 'flex h-full w-full flex-col overflow-hidden bg-black'
+            : theater3D
+            ? 'theater-screen-3d flex flex-col overflow-hidden rounded-2xl border border-white/15 bg-black'
+            : 'flex flex-col overflow-hidden rounded-2xl border border-cinema-border bg-black shadow-cinema'
+        }
+      >
       {/* Video Viewport */}
       <div
         onClick={() => {
@@ -594,6 +617,25 @@ export function VideoPlayer({
               <option value={1.5}>1.5x</option>
             </select>
 
+            {/* 3D Theater Mode Toggle (non-fullscreen) */}
+            {!isFullscreen && (
+              <button
+                type="button"
+                onClick={() => setTheater3D((prev) => !prev)}
+                aria-label={theater3D ? 'Disable 3D theater perspective' : 'Enable 3D theater perspective'}
+                aria-pressed={theater3D}
+                title="Toggle 3D Theater depth"
+                className={`hidden h-10 items-center gap-1 rounded-xl border px-2.5 text-xs font-medium transition sm:flex ${
+                  theater3D
+                    ? 'border-blue-500/70 bg-[#1f2de6]/25 text-blue-200'
+                    : 'border-cinema-border bg-cinema-elevated text-zinc-300 hover:border-blue-500/50'
+                }`}
+              >
+                <Box className="h-3.5 w-3.5" />
+                <span>3D</span>
+              </button>
+            )}
+
             {/* Fit / Fill Toggle in Fullscreen */}
             {isFullscreen && (
               <button
@@ -634,6 +676,7 @@ export function VideoPlayer({
             <span>{streamError}</span>
           </div>
         )}
+      </div>
       </div>
     </div>
   );

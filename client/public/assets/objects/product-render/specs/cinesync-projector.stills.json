@@ -1,0 +1,144 @@
+{
+ "id": "cinesync-projector",
+ "made": "2026-12-16T16:12:14.848Z",
+ "px": 900,
+ "grounds": [
+  "light",
+  "dark"
+ ],
+ "colors": [
+  "cobalt",
+  "obsidian",
+  "steel"
+ ],
+ "variants": {
+  "three-quarter": {
+   "view": "three-quarter",
+   "scene": null,
+   "off": false,
+   "grounds": [
+    "light",
+    "dark"
+   ],
+   "stills": {
+    "light": {
+     "cobalt": {
+      "file": "stills/cinesync-projector-three-quarter-cobalt.webp",
+      "half": "stills/cinesync-projector-three-quarter-cobalt-half.webp",
+      "w": 945,
+      "h": 931
+     },
+     "obsidian": {
+      "file": "stills/cinesync-projector-three-quarter-obsidian.webp",
+      "half": "stills/cinesync-projector-three-quarter-obsidian-half.webp",
+      "w": 945,
+      "h": 931
+     },
+     "steel": {
+      "file": "stills/cinesync-projector-three-quarter-steel.webp",
+      "half": "stills/cinesync-projector-three-quarter-steel-half.webp",
+      "w": 945,
+      "h": 931
+     }
+    },
+    "dark": {
+     "cobalt": {
+      "file": "stills/cinesync-projector-three-quarter-cobalt-dark.webp",
+      "half": "stills/cinesync-projector-three-quarter-cobalt-dark-half.webp",
+      "w": 945,
+      "h": 931
+     },
+     "obsidian": {
+      "file": "stills/cinesync-projector-three-quarter-obsidian-dark.webp",
+      "half": "stills/cinesync-projector-three-quarter-obsidian-dark-half.webp",
+      "w": 945,
+      "h": 931
+     },
+     "steel": {
+      "file": "stills/cinesync-projector-three-quarter-steel-dark.webp",
+      "half": "stills/cinesync-projector-three-quarter-steel-dark-half.webp",
+      "w": 945,
+      "h": 931
+     }
+    }
+   },
+   "box": [
+    0.0063,
+    0.0064,
+    0.9429,
+    0.971
+   ],
+   "px": 900
+  },
+  "detail-lens": {
+   "view": "detail-lens",
+   "scene": null,
+   "off": false,
+   "grounds": [
+    "light",
+    "dark"
+   ],
+   "stills": {
+    "light": {
+     "cobalt": {
+      "file": "stills/cinesync-projector-detail-lens-cobalt.webp",
+      "half": "stills/cinesync-projector-detail-lens-cobalt-half.webp",
+      "w": 2093,
+      "h": 1125
+     },
+     "obsidian": {
+      "file": "stills/cinesync-projector-detail-lens-obsidian.webp",
+      "half": "stills/cinesync-projector-detail-lens-obsidian-half.webp",
+      "w": 2093,
+      "h": 1125
+     },
+     "steel": {
+      "file": "stills/cinesync-projector-detail-lens-steel.webp",
+      "half": "stills/cinesync-projector-detail-lens-steel-half.webp",
+      "w": 2093,
+      "h": 1125
+     }
+    },
+    "dark": {
+     "cobalt": {
+      "file": "stills/cinesync-projector-detail-lens-cobalt-dark.webp",
+      "half": "stills/cinesync-projector-detail-lens-cobalt-dark-half.webp",
+      "w": 2093,
+      "h": 1125
+     },
+     "obsidian": {
+      "file": "stills/cinesync-projector-detail-lens-obsidian-dark.webp",
+      "half": "stills/cinesync-projector-detail-lens-obsidian-dark-half.webp",
+      "w": 2093,
+      "h": 1125
+     },
+     "steel": {
+      "file": "stills/cinesync-projector-detail-lens-steel-dark.webp",
+      "half": "stills/cinesync-projector-detail-lens-steel-dark-half.webp",
+      "w": 2093,
+      "h": 1125
+     }
+    }
+   },
+   "box": [
+    0,
+    0,
+    0.6197,
+    1
+   ],
+   "focus": [
+    0.3826,
+    0.1875,
+    0.6174,
+    0.8125
+   ],
+   "cut": [
+    1,
+    1,
+    0,
+    1
+   ],
+   "px": 900
+  }
+ }
+}
