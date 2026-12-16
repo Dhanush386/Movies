@@ -83,28 +83,28 @@ export function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-cinema-bg">
+    <div className="min-h-screen flex flex-col bg-[#eef0f3] text-[#0b0c0e]">
       <Navbar />
 
       <main className="flex flex-1 items-center justify-center px-4 py-10 sm:px-6">
         <div className="w-full max-w-md">
           <div className="glass-card p-6 sm:p-8">
             <div className="mb-5 flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-violet-500/15 text-violet-400">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#1f2de6]/10 text-[#1f2de6]">
                 <Film className="h-5 w-5" />
               </div>
               <div>
-                <h1 className="text-xl font-bold text-white sm:text-2xl">
+                <h1 className="text-xl font-medium text-[#0b0c0e] sm:text-2xl">
                   {mode === 'signin' ? 'Sign In to CineSync' : 'Create Free Account'}
                 </h1>
-                <p className="text-xs sm:text-sm text-zinc-400">
+                <p className="text-xs sm:text-sm text-[#5d6470]">
                   {QUOTA_LIMITS.FREE_MOVIES_PER_MONTH} free watch parties every month
                 </p>
               </div>
             </div>
 
-            <div className="mb-5 flex items-center gap-2 rounded-xl border border-violet-500/30 bg-violet-500/10 px-3.5 py-2.5 text-xs text-violet-200">
-              <Sparkles className="h-4 w-4 shrink-0 text-violet-400" />
+            <div className="mb-5 flex items-center gap-2 rounded-xl border border-[#1f2de6]/20 bg-[#1f2de6]/5 px-3.5 py-2.5 text-xs text-[#0b0c0e]">
+              <Sparkles className="h-4 w-4 shrink-0 text-[#1f2de6]" />
               <span>
                 Free Plan includes <strong>{QUOTA_LIMITS.FREE_MOVIES_PER_MONTH} movies/month</strong> per
                 account &amp; device.
@@ -112,7 +112,7 @@ export function LoginPage() {
             </div>
 
             {/* Mode Switch */}
-            <div className="mb-5 grid grid-cols-2 rounded-xl border border-cinema-border bg-cinema-bg p-1">
+            <div className="mb-5 grid grid-cols-2 rounded-xl border border-black/10 bg-[#eef0f3] p-1">
               <button
                 type="button"
                 onClick={() => {
@@ -121,8 +121,8 @@ export function LoginPage() {
                 }}
                 className={`rounded-lg py-2 text-xs font-semibold transition ${
                   mode === 'signin'
-                    ? 'bg-violet-600 text-white'
-                    : 'text-zinc-400 hover:text-zinc-200'
+                    ? 'bg-[#1f2de6] text-white'
+                    : 'text-[#5d6470] hover:text-[#0b0c0e]'
                 }`}
               >
                 Sign In
@@ -135,8 +135,8 @@ export function LoginPage() {
                 }}
                 className={`rounded-lg py-2 text-xs font-semibold transition ${
                   mode === 'signup'
-                    ? 'bg-violet-600 text-white'
-                    : 'text-zinc-400 hover:text-zinc-200'
+                    ? 'bg-[#1f2de6] text-white'
+                    : 'text-[#5d6470] hover:text-[#0b0c0e]'
                 }`}
               >
                 Sign Up Free
@@ -146,7 +146,7 @@ export function LoginPage() {
             {!authEnabled && (
               <div
                 role="status"
-                className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200"
+                className="mb-4 rounded-xl border border-amber-600/25 bg-amber-50 p-3 text-xs text-amber-900"
               >
                 Running in local mode without Supabase Auth keys. Add{' '}
                 <code className="font-mono">VITE_SUPABASE_URL</code> and{' '}
@@ -158,12 +158,12 @@ export function LoginPage() {
               <div>
                 <label
                   htmlFor="auth-email"
-                  className="mb-1.5 block text-sm font-medium text-zinc-200"
+                  className="mb-1.5 block text-sm font-medium text-[#0b0c0e]"
                 >
                   Email Address
                 </label>
                 <div className="relative">
-                  <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+                  <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5d6470]" />
                   <input
                     id="auth-email"
                     type="email"
@@ -175,7 +175,7 @@ export function LoginPage() {
                       if (error) setError('');
                     }}
                     placeholder="you@gmail.com"
-                    className="w-full rounded-xl border border-cinema-border bg-cinema-bg py-3 pl-10 pr-4 text-sm text-white placeholder-zinc-500 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/30"
+                    className="w-full rounded-xl border border-black/15 bg-white py-3 pl-10 pr-4 text-sm text-[#0b0c0e] placeholder-[#5d6470]/60 focus:border-[#1f2de6] focus:outline-none focus:ring-2 focus:ring-[#1f2de6]/20"
                   />
                 </div>
               </div>
@@ -183,12 +183,12 @@ export function LoginPage() {
               <div>
                 <label
                   htmlFor="auth-password"
-                  className="mb-1.5 block text-sm font-medium text-zinc-200"
+                  className="mb-1.5 block text-sm font-medium text-[#0b0c0e]"
                 >
                   Password
                 </label>
                 <div className="relative">
-                  <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+                  <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5d6470]" />
                   <input
                     id="auth-password"
                     type={showPassword ? 'text' : 'password'}
@@ -202,13 +202,13 @@ export function LoginPage() {
                       if (error) setError('');
                     }}
                     placeholder="At least 6 characters"
-                    className="w-full rounded-xl border border-cinema-border bg-cinema-bg py-3 pl-10 pr-11 text-sm text-white placeholder-zinc-500 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/30"
+                    className="w-full rounded-xl border border-black/15 bg-white py-3 pl-10 pr-11 text-sm text-[#0b0c0e] placeholder-[#5d6470]/60 focus:border-[#1f2de6] focus:outline-none focus:ring-2 focus:ring-[#1f2de6]/20"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-200"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#5d6470] hover:text-[#0b0c0e]"
                   >
                     {showPassword ? (
                       <EyeOff className="h-4 w-4" />
@@ -222,9 +222,9 @@ export function LoginPage() {
               {notice && (
                 <div
                   role="status"
-                  className="flex items-start gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs sm:text-sm text-emerald-300"
+                  className="flex items-start gap-2.5 rounded-xl border border-emerald-600/25 bg-emerald-50 p-3.5 text-xs sm:text-sm text-emerald-900"
                 >
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
                   <span>{notice}</span>
                 </div>
               )}
@@ -232,9 +232,9 @@ export function LoginPage() {
               {error && (
                 <div
                   role="alert"
-                  className="flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 p-3.5 text-xs sm:text-sm text-red-300"
+                  className="flex items-start gap-2.5 rounded-xl border border-red-600/25 bg-red-50 p-3.5 text-xs sm:text-sm text-red-800"
                 >
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
                   <span>{error}</span>
                 </div>
               )}
@@ -257,8 +257,8 @@ export function LoginPage() {
               </button>
             </form>
 
-            <div className="mt-5 flex items-center justify-center gap-1.5 text-[11px] text-zinc-500">
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+            <div className="mt-5 flex items-center justify-center gap-1.5 text-[11px] text-[#5d6470]">
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
               <span>
                 Protected per device &amp; account • {QUOTA_LIMITS.FREE_MOVIES_PER_MONTH} free movies/month
               </span>

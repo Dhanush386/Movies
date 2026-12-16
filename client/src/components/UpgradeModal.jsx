@@ -139,38 +139,38 @@ export function UpgradeModal({ open, onClose }) {
       role="dialog"
       aria-modal="true"
       aria-labelledby="upgrade-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
     >
       <div className="glass-card relative w-full max-w-2xl p-6 sm:p-8 max-h-[90vh] overflow-y-auto">
         <button
           type="button"
           onClick={onClose}
           aria-label="Close upgrade modal"
-          className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-xl border border-cinema-border bg-cinema-elevated text-zinc-400 hover:text-white"
+          className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-xl border border-black/15 bg-[#eef0f3] text-[#5d6470] hover:text-[#0b0c0e]"
         >
           <X className="h-4 w-4" />
         </button>
 
         <div className="mb-5 flex items-center gap-3 pr-10">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-violet-500/15 text-violet-400">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#1f2de6]/10 text-[#1f2de6]">
             <Sparkles className="h-5 w-5" />
           </div>
           <div>
-            <h2 id="upgrade-modal-title" className="text-xl font-bold text-white">
+            <h2 id="upgrade-modal-title" className="text-xl font-medium text-[#0b0c0e]">
               Get Extra Movie Passes
             </h2>
-            <p className="text-xs sm:text-sm text-zinc-400">
+            <p className="text-xs sm:text-sm text-[#5d6470]">
               Free plan includes {QUOTA_LIMITS.FREE_MOVIES_PER_MONTH} movies/month.
               Pay via UPI, Cards, or Netbanking (Razorpay) to unlock more anytime.
             </p>
           </div>
         </div>
 
-        <div className="mb-5 rounded-xl border border-cinema-border bg-cinema-bg/70 px-4 py-3 text-xs text-zinc-300 flex flex-wrap items-center justify-between gap-2">
+        <div className="mb-5 rounded-xl border border-black/10 bg-[#eef0f3] px-4 py-3 text-xs text-[#0b0c0e] flex flex-wrap items-center justify-between gap-2">
           {usage.isUnlimited ? (
             <>
               <span>No monthly or device movie limits on your account</span>
-              <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-emerald-300 font-semibold">
+              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-emerald-800 font-semibold">
                 Unlimited Active
               </span>
             </>
@@ -195,21 +195,21 @@ export function UpgradeModal({ open, onClose }) {
               key={plan.id}
               className={`flex flex-col justify-between rounded-2xl border p-4 transition ${
                 plan.id === 'pack_15'
-                  ? 'border-violet-500/60 bg-violet-500/10'
-                  : 'border-cinema-border bg-cinema-elevated/50'
+                  ? 'border-[#1f2de6] bg-[#1f2de6]/5'
+                  : 'border-black/10 bg-[#eef0f3]/60'
               }`}
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-violet-300">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#1f2de6]">
                     {plan.badge}
                   </span>
                 </div>
-                <h3 className="mt-2 text-base font-bold text-white">{plan.name}</h3>
-                <p className="mt-1 text-2xl font-extrabold text-white">
+                <h3 className="mt-2 text-base font-semibold text-[#0b0c0e]">{plan.name}</h3>
+                <p className="mt-1 text-2xl font-bold text-[#0b0c0e]">
                   ₹{plan.priceInr}
                 </p>
-                <p className="mt-2 text-xs leading-relaxed text-zinc-400">
+                <p className="mt-2 text-xs leading-relaxed text-[#5d6470]">
                   {plan.description}
                 </p>
               </div>
@@ -239,9 +239,9 @@ export function UpgradeModal({ open, onClose }) {
         {error && (
           <div
             role="alert"
-            className="mt-4 flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 p-3.5 text-xs sm:text-sm text-red-300"
+            className="mt-4 flex items-start gap-2.5 rounded-xl border border-red-600/25 bg-red-50 p-3.5 text-xs sm:text-sm text-red-800"
           >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
             <span>{error}</span>
           </div>
         )}
@@ -249,9 +249,9 @@ export function UpgradeModal({ open, onClose }) {
         {success && (
           <div
             role="status"
-            className="mt-4 flex items-start gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs sm:text-sm text-emerald-300"
+            className="mt-4 flex items-start gap-2.5 rounded-xl border border-emerald-600/25 bg-emerald-50 p-3.5 text-xs sm:text-sm text-emerald-900"
           >
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
             <span>{success}</span>
           </div>
         )}

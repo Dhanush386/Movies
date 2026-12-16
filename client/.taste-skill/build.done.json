@@ -1,0 +1,11 @@
+{
+ "page": "dist/index.html",
+ "dir": "C:\\Users\\Admin\\Desktop\\Movies\\client",
+ "kind": "software",
+ "start": "2026-12-16T14:53:52.791Z",
+ "by": "start.mjs",
+ "url": null,
+ "root": "dist",
+ "category": "watch party app",
+ "primary": "Create Room"
+}

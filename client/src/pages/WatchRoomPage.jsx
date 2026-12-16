@@ -310,7 +310,7 @@ export function WatchRoomPage() {
   if (roomClosedReason || kickedReason) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-cinema-bg p-4">
-        <div className="glass-card max-w-md w-full p-6 text-center sm:p-8">
+        <div className="theater-card max-w-md w-full p-6 text-center sm:p-8">
           <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-red-500/15 text-red-400">
             <XCircle className="h-6 w-6" />
           </div>
@@ -337,7 +337,7 @@ export function WatchRoomPage() {
                 clearEndNotices();
                 navigate('/join');
               }}
-              className="btn-secondary flex-1"
+              className="btn-theater-secondary flex-1"
             >
               Join Another Room
             </button>
@@ -365,13 +365,13 @@ export function WatchRoomPage() {
       <header className="sticky top-0 z-30 border-b border-cinema-border/70 bg-cinema-surface/90 backdrop-blur-xl">
         <div className="mx-auto flex h-14 sm:h-16 max-w-[1600px] items-center justify-between gap-2 px-3 sm:px-6">
           <div className="flex items-center gap-3 min-w-0">
-            <Logo compact />
+            <Logo compact tone="dark" />
             <div className="hidden h-5 w-px bg-cinema-border sm:block" />
             <button
               type="button"
               onClick={handleCopyCode}
               title="Copy room code"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-cinema-border bg-cinema-bg/80 px-2.5 py-1.5 font-mono text-xs sm:text-sm font-bold tracking-wider text-violet-300 transition hover:border-violet-500/60"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-cinema-border bg-cinema-bg/80 px-2.5 py-1.5 font-mono text-xs sm:text-sm font-bold tracking-wider text-blue-300 transition hover:border-blue-500/60"
             >
               <span>{room.code}</span>
               {copiedCode ? (
@@ -399,7 +399,7 @@ export function WatchRoomPage() {
               <button
                 type="button"
                 onClick={handleShareInvite}
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-cinema-border bg-cinema-elevated px-3 py-1.5 text-xs font-semibold text-zinc-200 transition hover:border-violet-500/50"
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-cinema-border bg-cinema-elevated px-3 py-1.5 text-xs font-semibold text-zinc-200 transition hover:border-blue-500/50"
               >
                 <Share2 className="h-3.5 w-3.5" />
                 Invite
@@ -442,7 +442,7 @@ export function WatchRoomPage() {
       {/* Main Content */}
       <main className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col lg:flex-row gap-4 p-3 sm:p-5 pb-20 lg:pb-5">
         {/* Video & Host File Picker Column */}
-        <section className="flex flex-1 min-w-0 flex-col gap-4">
+        <div className="flex flex-1 min-w-0 flex-col gap-4">
           <VideoPlayer
             role={participant.role}
             movieTitle={activeMovieTitle}
@@ -476,7 +476,7 @@ export function WatchRoomPage() {
               onSelectFile={localMovie.selectMovieFile}
             />
           )}
-        </section>
+        </div>
 
         {/* Desktop Side Panel (>= 1024px) */}
         {isDesktop ? (
@@ -492,7 +492,7 @@ export function WatchRoomPage() {
               onEndCall={voice.endVoiceCall}
             />
 
-            <div className="glass-card flex flex-1 flex-col overflow-hidden min-h-[420px]">
+            <div className="theater-card flex flex-1 flex-col overflow-hidden min-h-[420px]">
               <div className="grid grid-cols-2 border-b border-cinema-border/70 bg-cinema-surface/80 p-1">
                 <button
                   type="button"
@@ -502,14 +502,14 @@ export function WatchRoomPage() {
                   }}
                   className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-semibold transition ${
                     desktopTab === 'chat'
-                      ? 'bg-violet-600/20 text-violet-300'
+                      ? 'bg-[#1f2de6]/25 text-blue-300'
                       : 'text-zinc-400 hover:text-zinc-200'
                   }`}
                 >
                   <MessageSquare className="h-3.5 w-3.5" />
                   Chat
                   {unreadCount > 0 && desktopTab !== 'chat' && (
-                    <span className="rounded-full bg-violet-500 px-1.5 py-0.5 text-[10px] text-white">
+                    <span className="rounded-full bg-[#1f2de6] px-1.5 py-0.5 text-[10px] text-white">
                       {unreadCount}
                     </span>
                   )}
@@ -519,7 +519,7 @@ export function WatchRoomPage() {
                   onClick={() => setDesktopTab('participants')}
                   className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-semibold transition ${
                     desktopTab === 'participants'
-                      ? 'bg-violet-600/20 text-violet-300'
+                      ? 'bg-[#1f2de6]/25 text-blue-300'
                       : 'text-zinc-400 hover:text-zinc-200'
                   }`}
                 >
@@ -552,7 +552,7 @@ export function WatchRoomPage() {
             </div>
           </aside>
         ) : (
-          <section className="glass-card flex flex-col overflow-hidden min-h-[340px]">
+          <div className="theater-card flex flex-col overflow-hidden min-h-[340px]">
             {mobileTab === 'chat' && (
               <ChatPanel
                 messages={chatMessages}
@@ -587,7 +587,7 @@ export function WatchRoomPage() {
                 onKickGuest={(targetId) => kickGuest(targetId)}
               />
             )}
-          </section>
+          </div>
         )}
       </main>
 
@@ -604,13 +604,13 @@ export function WatchRoomPage() {
               setUnreadCount(0);
             }}
             className={`relative flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium ${
-              mobileTab === 'chat' ? 'text-violet-400' : 'text-zinc-400'
+              mobileTab === 'chat' ? 'text-blue-400' : 'text-zinc-400'
             }`}
           >
             <MessageSquare className="h-4 w-4" />
             <span>Chat</span>
             {unreadCount > 0 && mobileTab !== 'chat' && (
-              <span className="absolute right-6 top-1.5 rounded-full bg-violet-500 px-1.5 text-[10px] font-bold text-white">
+              <span className="absolute right-6 top-1.5 rounded-full bg-[#1f2de6] px-1.5 text-[10px] font-bold text-white">
                 {unreadCount}
               </span>
             )}
@@ -619,7 +619,7 @@ export function WatchRoomPage() {
             type="button"
             onClick={() => setMobileTab('voice')}
             className={`relative flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium ${
-              mobileTab === 'voice' ? 'text-violet-400' : 'text-zinc-400'
+              mobileTab === 'voice' ? 'text-blue-400' : 'text-zinc-400'
             }`}
           >
             <PhoneCall className="h-4 w-4" />
@@ -632,7 +632,7 @@ export function WatchRoomPage() {
             type="button"
             onClick={() => setMobileTab('participants')}
             className={`flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium ${
-              mobileTab === 'participants' ? 'text-violet-400' : 'text-zinc-400'
+              mobileTab === 'participants' ? 'text-blue-400' : 'text-zinc-400'
             }`}
           >
             <Users className="h-4 w-4" />

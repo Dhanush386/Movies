@@ -1,0 +1,25 @@
+{
+  "moments": [
+    {
+      "id": "iris-opens",
+      "at": "2026-12-16T14:53:34.557Z",
+      "seed": "7bd085c7"
+    },
+    {
+      "id": "counter-rolls",
+      "at": "2026-12-16T14:53:34.557Z",
+      "seed": "7bd085c7"
+    }
+  ],
+  "palettes": [
+    "cool-grey-cobalt"
+  ],
+  "types": [
+    "host"
+  ],
+  "dealt": [
+    "host",
+    "gabarito",
+    "chivo"
+  ]
+}

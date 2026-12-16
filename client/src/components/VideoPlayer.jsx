@@ -19,10 +19,10 @@ import { formatDuration } from '../utils/formatters';
 
 const STATUS_BADGE_MAP = {
   [STREAM_STATUS.IDLE]: { label: 'No movie loaded', color: 'bg-zinc-700/70 text-zinc-200' },
-  [STREAM_STATUS.LOADING]: { label: 'Loading movie...', color: 'bg-violet-500/20 text-violet-300' },
+  [STREAM_STATUS.LOADING]: { label: 'Loading movie...', color: 'bg-[#1f2de6]/25 text-blue-300' },
   [STREAM_STATUS.WAITING_FOR_GUEST]: { label: 'Waiting for friend', color: 'bg-amber-500/20 text-amber-300' },
   [STREAM_STATUS.WAITING_FOR_HOST]: { label: 'Waiting for host', color: 'bg-amber-500/20 text-amber-300' },
-  [STREAM_STATUS.CONNECTING]: { label: 'Connecting stream...', color: 'bg-violet-500/20 text-violet-300' },
+  [STREAM_STATUS.CONNECTING]: { label: 'Connecting stream...', color: 'bg-[#1f2de6]/25 text-blue-300' },
   [STREAM_STATUS.STREAMING]: { label: 'Live WebRTC Stream', color: 'bg-emerald-500/20 text-emerald-300' },
   [STREAM_STATUS.BUFFERING]: { label: 'Buffering...', color: 'bg-amber-500/20 text-amber-300' },
   [STREAM_STATUS.RECONNECTING]: { label: 'Reconnecting...', color: 'bg-amber-500/20 text-amber-300' },
@@ -356,7 +356,7 @@ export function VideoPlayer({
 
         {!isHost && !hasRemoteStream && streamStatus !== STREAM_STATUS.FAILED && (
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-cinema-surface/85 p-6 text-center">
-            <Loader2 className="h-9 w-9 animate-spin text-violet-400" />
+            <Loader2 className="h-9 w-9 animate-spin text-blue-400" />
             <p className="mt-3 text-base font-semibold text-white">
               {streamStatus === STREAM_STATUS.CONNECTING
                 ? 'Connecting to Host Stream...'
@@ -371,7 +371,7 @@ export function VideoPlayer({
               <button
                 type="button"
                 onClick={onRetryStream}
-                className="btn-secondary mt-4 !px-4 !py-2 text-xs"
+                className="btn-theater-secondary mt-4 !px-4 !py-2 text-xs"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 Reconnect Stream
@@ -389,7 +389,7 @@ export function VideoPlayer({
             <button
               type="button"
               onClick={handleGuestStartWatching}
-              className="btn-primary px-7 py-3.5 text-base shadow-xl shadow-violet-600/40"
+              className="btn-primary px-7 py-3.5 text-base shadow-xl shadow-black/50"
             >
               <Play className="h-5 w-5 fill-current" />
               Start Watching
@@ -405,7 +405,7 @@ export function VideoPlayer({
           <button
             type="button"
             onClick={handleGuestStartWatching}
-            className="absolute right-3 top-3 z-20 inline-flex items-center gap-1.5 rounded-full bg-violet-600 px-3 py-1.5 text-xs font-semibold text-white shadow-lg"
+            className="absolute right-3 top-3 z-20 inline-flex items-center gap-1.5 rounded-full bg-[#1f2de6] px-3 py-1.5 text-xs font-semibold text-white shadow-lg"
           >
             <Volume2 className="h-3.5 w-3.5" />
             Tap to Unmute Audio
@@ -418,7 +418,7 @@ export function VideoPlayer({
           (isHost ? Boolean(objectUrl) : hasRemoteStream) && (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/35">
               <div className="flex items-center gap-2 rounded-full bg-black/80 px-4 py-2 text-xs font-medium text-white backdrop-blur-md">
-                <Loader2 className="h-4 w-4 animate-spin text-violet-400" />
+                <Loader2 className="h-4 w-4 animate-spin text-blue-400" />
                 {streamStatus === STREAM_STATUS.RECONNECTING
                   ? 'Reconnecting peer stream...'
                   : 'Buffering...'}
@@ -492,7 +492,7 @@ export function VideoPlayer({
             disabled={!canControl || duration <= 0}
             onChange={(e) => playback.seekTo(Number.parseFloat(e.target.value))}
             style={{
-              background: `linear-gradient(to right, #8b5cf6 ${progressPct}%, #27273f ${progressPct}%)`,
+              background: `linear-gradient(to right, #1f2de6 ${progressPct}%, #27273f ${progressPct}%)`,
             }}
             className="cinema-range h-1.5 flex-1 rounded-full disabled:cursor-not-allowed disabled:opacity-50"
           />
@@ -509,7 +509,7 @@ export function VideoPlayer({
               onClick={playback.togglePlay}
               disabled={!canControl || (!objectUrl && !hasRemoteStream)}
               aria-label={playback.isPlaying ? 'Pause' : 'Play'}
-              className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-600 text-white transition hover:bg-violet-500 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#1f2de6] text-white transition hover:bg-[#1924bd] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
             >
               {playback.isPlaying ? (
                 <Pause className="h-4 w-4 fill-current" />
@@ -524,7 +524,7 @@ export function VideoPlayer({
               disabled={!canControl || duration <= 0}
               aria-label="Seek backward 10 seconds"
               title="Back 10s"
-              className="flex h-10 items-center gap-1 rounded-xl border border-cinema-border bg-cinema-elevated px-2.5 text-xs font-medium text-zinc-200 transition hover:border-violet-500/50 disabled:opacity-40"
+              className="flex h-10 items-center gap-1 rounded-xl border border-cinema-border bg-cinema-elevated px-2.5 text-xs font-medium text-zinc-200 transition hover:border-blue-500/50 disabled:opacity-40"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">10s</span>
@@ -536,7 +536,7 @@ export function VideoPlayer({
               disabled={!canControl || duration <= 0}
               aria-label="Seek forward 10 seconds"
               title="Forward 10s"
-              className="flex h-10 items-center gap-1 rounded-xl border border-cinema-border bg-cinema-elevated px-2.5 text-xs font-medium text-zinc-200 transition hover:border-violet-500/50 disabled:opacity-40"
+              className="flex h-10 items-center gap-1 rounded-xl border border-cinema-border bg-cinema-elevated px-2.5 text-xs font-medium text-zinc-200 transition hover:border-blue-500/50 disabled:opacity-40"
             >
               <RotateCw className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">10s</span>
@@ -547,7 +547,7 @@ export function VideoPlayer({
               onClick={playback.requestSync}
               aria-label="Sync playback"
               title="Re-sync playback"
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-cinema-border bg-cinema-elevated text-zinc-300 transition hover:border-violet-500/50 hover:text-white"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-cinema-border bg-cinema-elevated text-zinc-300 transition hover:border-blue-500/50 hover:text-white"
             >
               <RefreshCw className="h-3.5 w-3.5" />
             </button>
@@ -560,7 +560,7 @@ export function VideoPlayer({
                 type="button"
                 onClick={toggleMute}
                 aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-                className="flex h-10 w-10 items-center justify-center rounded-xl border border-cinema-border bg-cinema-elevated text-zinc-200 transition hover:border-violet-500/50"
+                className="flex h-10 w-10 items-center justify-center rounded-xl border border-cinema-border bg-cinema-elevated text-zinc-200 transition hover:border-blue-500/50"
               >
                 {muted || volume === 0 ? (
                   <VolumeX className="h-4 w-4 text-red-400" />
@@ -586,7 +586,7 @@ export function VideoPlayer({
               value={playback.playbackRate}
               disabled={!canControl}
               onChange={(e) => playback.changeRate(Number.parseFloat(e.target.value))}
-              className="h-10 rounded-xl border border-cinema-border bg-cinema-elevated px-2 text-xs font-medium text-zinc-200 focus:border-violet-500 focus:outline-none disabled:opacity-40"
+              className="h-10 rounded-xl border border-cinema-border bg-cinema-elevated px-2 text-xs font-medium text-zinc-200 focus:border-blue-500 focus:outline-none disabled:opacity-40"
             >
               <option value={0.75}>0.75x</option>
               <option value={1}>1x</option>
@@ -603,8 +603,8 @@ export function VideoPlayer({
                 title={fillScreen ? 'Fit video' : 'Zoom to fill screen'}
                 className={`flex h-10 items-center gap-1 rounded-xl border px-2.5 text-xs font-medium transition ${
                   fillScreen
-                    ? 'border-violet-500 bg-violet-600/30 text-violet-200'
-                    : 'border-cinema-border bg-cinema-elevated text-zinc-200 hover:border-violet-500/50'
+                    ? 'border-blue-500 bg-[#1f2de6]/30 text-blue-200'
+                    : 'border-cinema-border bg-cinema-elevated text-zinc-200 hover:border-blue-500/50'
                 }`}
               >
                 <Scan className="h-3.5 w-3.5" />
@@ -617,7 +617,7 @@ export function VideoPlayer({
               type="button"
               onClick={handleFullscreenToggle}
               aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-cinema-border bg-cinema-elevated text-zinc-200 transition hover:border-violet-500/50 hover:text-white"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-cinema-border bg-cinema-elevated text-zinc-200 transition hover:border-blue-500/50 hover:text-white"
             >
               {isFullscreen ? (
                 <Minimize className="h-4 w-4" />

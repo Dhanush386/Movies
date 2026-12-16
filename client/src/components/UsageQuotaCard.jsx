@@ -8,9 +8,9 @@ export function UsageQuotaCard({ usage, quotaExhausted, onUpgrade }) {
   const isUnlimited = Boolean(usage?.isUnlimited);
 
   return (
-    <div className="rounded-xl border border-cinema-border bg-cinema-bg/70 p-3.5">
+    <div className="rounded-xl border border-black/10 bg-[#eef0f3] p-3.5">
       <div className="flex items-center justify-between text-xs">
-        <span className="font-medium text-zinc-300">
+        <span className="font-medium text-[#0b0c0e]">
           {isUnlimited
             ? 'Unlimited Access Active'
             : usage.extraCredits > 0
@@ -20,10 +20,10 @@ export function UsageQuotaCard({ usage, quotaExhausted, onUpgrade }) {
         <span
           className={`font-semibold ${
             isUnlimited
-              ? 'text-emerald-300'
+              ? 'text-emerald-700'
               : quotaExhausted
-              ? 'text-red-300'
-              : 'text-violet-300'
+              ? 'text-red-700'
+              : 'text-[#1f2de6]'
           }`}
         >
           {isUnlimited ? 'Unlimited' : `${usage.moviesRemaining} movies left`}
@@ -31,10 +31,10 @@ export function UsageQuotaCard({ usage, quotaExhausted, onUpgrade }) {
       </div>
 
       {!isUnlimited && (
-        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-cinema-elevated">
+        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-black/10">
           <div
             className={`h-full rounded-full transition-all ${
-              quotaExhausted ? 'bg-red-500' : 'bg-violet-500'
+              quotaExhausted ? 'bg-red-600' : 'bg-[#1f2de6]'
             }`}
             style={{
               width: `${Math.min(100, (usage.moviesUsed / usage.limit) * 100)}%`,
@@ -43,7 +43,7 @@ export function UsageQuotaCard({ usage, quotaExhausted, onUpgrade }) {
         </div>
       )}
 
-      <div className="mt-2.5 flex items-center justify-between text-[11px] text-zinc-400">
+      <div className="mt-2.5 flex items-center justify-between text-[11px] text-[#5d6470]">
         {isUnlimited ? (
           <span>No monthly or device movie limits on your account</span>
         ) : (
@@ -54,7 +54,7 @@ export function UsageQuotaCard({ usage, quotaExhausted, onUpgrade }) {
             <button
               type="button"
               onClick={onUpgrade}
-              className="inline-flex items-center gap-1 font-semibold text-violet-300 hover:text-violet-200"
+              className="inline-flex items-center gap-1 font-semibold text-[#1f2de6] hover:underline"
             >
               <CreditCard className="h-3 w-3" />
               Buy Extra Passes

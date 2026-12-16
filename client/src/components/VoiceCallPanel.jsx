@@ -30,7 +30,7 @@ export function VoiceCallPanel({
                 : voiceStatus === 'connecting'
                 ? 'bg-amber-400 animate-pulse'
                 : peerInVoice
-                ? 'bg-violet-400 animate-pulse'
+                ? 'bg-blue-400 animate-pulse'
                 : 'bg-zinc-600'
             }`}
           />
@@ -58,7 +58,7 @@ export function VoiceCallPanel({
               className={`flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition ${
                 muted
                   ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-                  : 'border-cinema-border bg-cinema-bg text-zinc-100 hover:border-violet-500/50'
+                  : 'border-cinema-border bg-cinema-bg text-zinc-100 hover:border-blue-500/50'
               }`}
             >
               {muted ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}

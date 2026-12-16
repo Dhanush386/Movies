@@ -18,7 +18,7 @@ export function ParticipantsPanel({
     <div className="space-y-4 p-4">
       <div className="flex items-center justify-between text-xs font-medium uppercase tracking-wider text-zinc-400">
         <span className="flex items-center gap-1.5">
-          <Users className="h-3.5 w-3.5 text-violet-400" />
+          <Users className="h-3.5 w-3.5 text-blue-400" />
           Watchers ({participants.length}/{maxParticipants})
         </span>
       </div>
@@ -42,7 +42,7 @@ export function ParticipantsPanel({
                     {p.displayName} {isSelf && '(You)'}
                   </span>
                   {p.role === ROLES.HOST && (
-                    <span className="inline-flex items-center gap-1 rounded-md bg-violet-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-violet-300">
+                    <span className="inline-flex items-center gap-1 rounded-md bg-[#1f2de6]/25 px-1.5 py-0.5 text-[10px] font-semibold text-blue-300">
                       <Crown className="h-2.5 w-2.5" />
                       Host
                     </span>
@@ -97,7 +97,7 @@ export function ParticipantsPanel({
       {isHost && (
         <div className="space-y-3 border-t border-cinema-border/70 pt-4">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-300">
-            <Shield className="h-3.5 w-3.5 text-violet-400" />
+            <Shield className="h-3.5 w-3.5 text-blue-400" />
             Host Controls
           </div>
 
@@ -107,7 +107,7 @@ export function ParticipantsPanel({
               type="checkbox"
               checked={Boolean(settings?.guestCanControlPlayback)}
               onChange={(e) => onToggleGuestControl(e.target.checked)}
-              className="h-4 w-4 accent-violet-500"
+              className="h-4 w-4 accent-[#1f2de6]"
             />
           </label>
         </div>

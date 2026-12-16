@@ -138,7 +138,7 @@ export function CreateRoomPage() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-cinema-bg">
+    <div className="min-h-screen flex flex-col bg-[#eef0f3] text-[#0b0c0e]">
       <Navbar />
 
       <main className="flex flex-1 items-center justify-center px-4 py-10 sm:px-6">
@@ -146,14 +146,14 @@ export function CreateRoomPage() {
           {!createdRoom ? (
             <div className="glass-card p-6 sm:p-8">
               <div className="mb-6 flex items-center gap-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-violet-500/15 text-violet-400">
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#1f2de6]/10 text-[#1f2de6]">
                   <Film className="h-5 w-5" />
                 </div>
                 <div>
-                  <h1 className="text-xl font-bold text-white sm:text-2xl">
+                  <h1 className="text-xl font-medium text-[#0b0c0e] sm:text-2xl">
                     Create a Watch Room
                   </h1>
-                  <p className="text-xs sm:text-sm text-zinc-400">
+                  <p className="text-xs sm:text-sm text-[#5d6470]">
                     Host a private movie screening for friends directly from your device
                   </p>
                 </div>
@@ -163,9 +163,9 @@ export function CreateRoomPage() {
                 {paymentNotice && (
                   <div
                     role="status"
-                    className="flex items-start gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-sm text-emerald-300"
+                    className="flex items-start gap-2.5 rounded-xl border border-emerald-600/25 bg-emerald-50 p-3.5 text-sm text-emerald-900"
                   >
-                    <Check className="mt-0.5 h-4 w-4 shrink-0" />
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
                     <span>{paymentNotice}</span>
                   </div>
                 )}
@@ -181,7 +181,7 @@ export function CreateRoomPage() {
                 <div>
                   <label
                     htmlFor="host-display-name"
-                    className="mb-2 block text-sm font-medium text-zinc-200"
+                    className="mb-2 block text-sm font-medium text-[#0b0c0e]"
                   >
                     Your Display Name
                   </label>
@@ -196,14 +196,14 @@ export function CreateRoomPage() {
                     }}
                     placeholder="e.g. Alex"
                     autoFocus
-                    className="w-full rounded-xl border border-cinema-border bg-cinema-bg px-4 py-3 text-base text-white placeholder-zinc-500 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/30"
+                    className="w-full rounded-xl border border-black/15 bg-white px-4 py-3 text-base text-[#0b0c0e] placeholder-[#5d6470]/60 focus:border-[#1f2de6] focus:outline-none focus:ring-2 focus:ring-[#1f2de6]/20"
                   />
                 </div>
 
                 <div>
                   <label
                     htmlFor="room-max-participants"
-                    className="mb-2 block text-sm font-medium text-zinc-200"
+                    className="mb-2 block text-sm font-medium text-[#0b0c0e]"
                   >
                     Max Watchers
                   </label>
@@ -211,14 +211,14 @@ export function CreateRoomPage() {
                     id="room-max-participants"
                     value={maxParticipants}
                     onChange={(e) => setMaxParticipants(Number.parseInt(e.target.value, 10))}
-                    className="w-full rounded-xl border border-cinema-border bg-cinema-bg px-4 py-3 text-sm text-white focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/30"
+                    className="w-full rounded-xl border border-black/15 bg-white px-4 py-3 text-sm text-[#0b0c0e] focus:border-[#1f2de6] focus:outline-none focus:ring-2 focus:ring-[#1f2de6]/20"
                   >
                     <option value={2}>2 people (1-on-1 private)</option>
                     <option value={4}>4 people (small group)</option>
                     <option value={6}>6 people (watch party)</option>
                     <option value={10}>10 people (max P2P group)</option>
                   </select>
-                  <p className="mt-1.5 text-[11px] text-zinc-500">
+                  <p className="mt-1.5 text-[11px] text-[#5d6470]">
                     Your laptop uploads one stream per guest — 2 to 5 watchers works smoothest.
                   </p>
                 </div>
@@ -226,9 +226,9 @@ export function CreateRoomPage() {
                 {error && (
                   <div
                     role="alert"
-                    className="flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 p-3.5 text-sm text-red-300"
+                    className="flex items-start gap-2.5 rounded-xl border border-red-600/25 bg-red-50 p-3.5 text-sm text-red-800"
                   >
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
                     <span>{error}</span>
                   </div>
                 )}
@@ -236,10 +236,10 @@ export function CreateRoomPage() {
                 {quotaExhausted && (
                   <div
                     role="alert"
-                    className="flex flex-col gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 p-3.5 text-sm text-red-300"
+                    className="flex flex-col gap-2.5 rounded-xl border border-red-600/25 bg-red-50 p-3.5 text-sm text-red-800"
                   >
                     <div className="flex items-start gap-2.5">
-                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
                       <span>
                         Monthly free limit reached ({usage.limit}/{usage.limit} movies used
                         on this account or device). Buy extra movie passes to keep watching!
@@ -274,10 +274,10 @@ export function CreateRoomPage() {
                   )}
                 </button>
 
-                <div className="flex items-center justify-center gap-2 text-xs text-zinc-500">
+                <div className="flex items-center justify-center gap-2 text-xs text-[#5d6470]">
                   <span
                     className={`h-2 w-2 rounded-full ${
-                      socketConnected ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'
+                      socketConnected ? 'bg-emerald-500' : 'bg-amber-500 animate-pulse'
                     }`}
                   />
                   {socketConnected
@@ -288,24 +288,24 @@ export function CreateRoomPage() {
             </div>
           ) : (
             <div className="glass-card p-6 sm:p-8">
-              <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
-                <span className="h-2 w-2 rounded-full bg-emerald-400" />
+              <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-600/25 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800">
+                <span className="h-2 w-2 rounded-full bg-emerald-600" />
                 Private Room Ready
               </div>
 
-              <h1 className="text-2xl font-bold text-white">Share Your Room Code</h1>
-              <p className="mt-1.5 text-sm text-zinc-400">
+              <h1 className="text-2xl font-medium text-[#0b0c0e]">Share Your Room Code</h1>
+              <p className="mt-1.5 text-sm text-[#5d6470]">
                 Send this 6-character code or link to your friend so they can join from their
                 mobile browser.
               </p>
 
-              <div className="mt-6 rounded-2xl border border-violet-500/30 bg-cinema-bg/90 p-5 text-center">
+              <div className="mt-6 rounded-2xl border border-[#1f2de6]/25 bg-[#0b0c0e] p-5 text-center">
                 <span className="text-xs font-medium uppercase tracking-widest text-zinc-400">
                   Room Code
                 </span>
                 <div
                   data-testid="generated-room-code"
-                  className="mt-2 font-mono text-4xl font-extrabold tracking-[0.28em] text-white sm:text-5xl"
+                  className="mt-2 font-mono text-4xl font-bold tracking-[0.28em] text-[#eef0f3] sm:text-5xl"
                 >
                   {createdRoom.code}
                 </div>
@@ -319,7 +319,7 @@ export function CreateRoomPage() {
                 >
                   {copiedCode ? (
                     <>
-                      <Check className="h-4 w-4 text-emerald-400" />
+                      <Check className="h-4 w-4 text-emerald-600" />
                       Copied Code
                     </>
                   ) : (
@@ -336,7 +336,7 @@ export function CreateRoomPage() {
                 >
                   {copiedLink ? (
                     <>
-                      <Check className="h-4 w-4 text-emerald-400" />
+                      <Check className="h-4 w-4 text-emerald-600" />
                       Invite Link Copied
                     </>
                   ) : (
@@ -348,7 +348,7 @@ export function CreateRoomPage() {
                 </button>
               </div>
 
-              <div className="mt-4 rounded-xl border border-cinema-border bg-cinema-bg/60 px-3.5 py-2.5 text-xs text-zinc-400 break-all">
+              <div className="mt-4 rounded-xl border border-black/10 bg-[#eef0f3] px-3.5 py-2.5 text-xs text-[#5d6470] break-all">
                 {inviteUrl}
               </div>
 

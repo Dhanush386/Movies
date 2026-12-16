@@ -35,7 +35,7 @@ export function MovieSelector({
   };
 
   return (
-    <div className={`glass-card ${compact ? 'p-4' : 'p-5 sm:p-6'}`}>
+    <div className={`theater-card ${compact ? 'p-4' : 'p-5 sm:p-6'}`}>
       <input
         ref={inputRef}
         type="file"
@@ -75,11 +75,11 @@ export function MovieSelector({
           }}
           className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-4 py-7 text-center transition ${
             dragging
-              ? 'border-violet-400 bg-violet-500/10'
-              : 'border-cinema-border bg-cinema-bg/50 hover:border-violet-500/50'
+              ? 'border-blue-400 bg-[#1f2de6]/10'
+              : 'border-cinema-border bg-cinema-bg/50 hover:border-blue-500/50'
           }`}
         >
-          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-violet-500/15 text-violet-400">
+          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#1f2de6]/15 text-blue-400">
             <Film className="h-6 w-6" />
           </div>
           <h3 className="text-base font-semibold text-white">
@@ -103,7 +103,7 @@ export function MovieSelector({
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               {loading ? (
-                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-violet-400" />
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-blue-400" />
               ) : ready ? (
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
               ) : (
@@ -124,7 +124,7 @@ export function MovieSelector({
             {loading && (
               <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-cinema-bg">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-violet-500 to-fuchsia-500 transition-all duration-300"
+                  className="h-full rounded-full bg-[#1f2de6] transition-all duration-300"
                   style={{ width: `${loadProgress}%` }}
                 />
               </div>
@@ -137,7 +137,7 @@ export function MovieSelector({
                 aria-label="Stream quality"
                 value={streamQuality}
                 onChange={(e) => onChangeStreamQuality(e.target.value)}
-                className="h-9 rounded-xl border border-cinema-border bg-cinema-elevated px-2.5 text-xs font-medium text-zinc-200 focus:border-violet-500 focus:outline-none"
+                className="h-9 rounded-xl border border-cinema-border bg-cinema-elevated px-2.5 text-xs font-medium text-zinc-200 focus:border-blue-500 focus:outline-none"
               >
                 <option value="fullhd">Full HD 1080p (~9 Mbps)</option>
                 <option value="hd">HD 720p/1080p (~5.5 Mbps)</option>
@@ -149,7 +149,7 @@ export function MovieSelector({
             <button
               type="button"
               onClick={() => inputRef.current?.click()}
-              className="btn-secondary !px-3.5 !py-2 text-xs"
+              className="btn-theater-secondary !px-3.5 !py-2 text-xs"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               Change Movie

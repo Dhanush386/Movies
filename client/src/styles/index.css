@@ -5,44 +5,134 @@
 @layer base {
   html,
   body {
-    background-color: #06060a;
-    color: #f4f4f5;
-    overflow-x: hidden;
+    background-color: var(--p-bg, #eef0f3);
+    color: var(--p-ink, #0b0c0e);
+    font-family: var(--font-text, 'Host Grotesk', system-ui, sans-serif);
+    overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
   }
 
-  /* Custom sleek scrollbar */
+  #root {
+    display: contents;
+  }
+
+  /* Restore system.css heading typography scale over Tailwind Preflight while allowing text-* utilities on app pages */
+  h1 {
+    font-family: var(--font-display);
+    font-weight: var(--display-weight);
+    font-size: var(--t-h1);
+    line-height: 1.04;
+    letter-spacing: var(--display-tracking);
+  }
+  h2 {
+    font-family: var(--font-display);
+    font-weight: var(--display-weight);
+    font-size: var(--t-h2);
+    line-height: 1.1;
+    letter-spacing: var(--display-tracking);
+  }
+  h3 {
+    font-family: var(--font-display);
+    font-weight: var(--display-weight);
+    font-size: var(--t-h3);
+    line-height: 1.2;
+    letter-spacing: var(--display-tracking);
+  }
+
   ::-webkit-scrollbar {
     width: 6px;
     height: 6px;
   }
   ::-webkit-scrollbar-track {
-    background: #0a0a10;
+    background: #17181a;
   }
   ::-webkit-scrollbar-thumb {
-    background: #27273f;
+    background: #363942;
     border-radius: 9999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #8b5cf6;
+    background: #1f2de6;
   }
+}
+
+/* Preserve system.css 12-col .grid on landing sections while keeping Tailwind .grid-cols-* intact in app views */
+.grid[class*='grid-cols-'] {
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+}
+@media (min-width: 640px) {
+  .sm\:grid-cols-2.grid[class*='grid-cols-'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sm\:grid-cols-3.grid[class*='grid-cols-'] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1024px) {
+  .lg\:grid-cols-3.grid[class*='grid-cols-'] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .lg\:grid-cols-4.grid[class*='grid-cols-'] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.grid.grid-cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.grid.grid-cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.grid[class*='grid-cols-'] > *:not([class*='col-span-']) {
+  grid-column: auto;
+}
+
+/* Override Tailwind v3.4 logical inset-inline-start utilities when using system.css .start-* grid tracks */
+.start-5,
+.start-7,
+.start-10 {
+  inset-inline-start: auto;
+}
+.hero h1 {
+  font-size: var(--ly-h1);
+  line-height: 1.02;
+  letter-spacing: var(--display-tracking-xl, var(--display-tracking));
+}
+.card > h3,
+.card > h4,
+.card--plan h3 {
+  font-family: var(--font-text);
+  font-weight: 500;
+  font-size: var(--t-card);
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+.faq :is(.faq__item > h3, summary) {
+  font: 500 var(--t-lead) / 1.4 var(--font-text);
+  letter-spacing: 0;
 }
 
 @layer utilities {
   .glass-card {
-    @apply bg-cinema-surface/80 backdrop-blur-xl border border-cinema-border/80 rounded-2xl shadow-card;
+    @apply rounded-2xl border border-zinc-200 bg-white text-studio-ink shadow-card;
+  }
+
+  .theater-card {
+    @apply rounded-2xl border border-cinema-border bg-cinema-surface/95 text-zinc-100;
   }
 
   .cinema-gradient-text {
-    @apply bg-gradient-to-r from-violet-400 via-fuchsia-400 to-purple-300 bg-clip-text text-transparent;
+    @apply text-blue-600;
   }
 
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-violet-600/25 transition-all duration-200 hover:from-violet-500 hover:to-purple-500 hover:shadow-violet-500/40 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-[#1f2de6] px-5 py-3 text-sm font-medium text-white transition-all duration-150 hover:bg-[#1924bd] active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-cinema-border bg-cinema-elevated/80 px-5 py-3 text-sm font-semibold text-zinc-100 transition-all duration-200 hover:border-violet-500/50 hover:bg-cinema-elevated active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-black/15 bg-white px-5 py-3 text-sm font-medium text-[#0b0c0e] transition-all duration-150 hover:border-black/30 hover:bg-[#f6f7f9] active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-theater-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-cinema-border bg-cinema-elevated px-5 py-3 text-sm font-medium text-zinc-100 transition-all duration-150 hover:border-zinc-500 hover:bg-zinc-800 active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-50;
   }
 }
 
@@ -65,10 +155,10 @@ input[type='range'].cinema-range::-webkit-slider-thumb {
   height: 14px;
   width: 14px;
   border-radius: 9999px;
-  background: #c084fc;
+  background: #3b82f6;
   border: 2px solid #ffffff;
   margin-top: -4px;
-  box-shadow: 0 0 10px rgba(168, 85, 247, 0.7);
+  box-shadow: 0 0 8px rgba(31, 45, 230, 0.6);
   transition: transform 0.15s ease;
 }
 

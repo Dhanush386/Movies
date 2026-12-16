@@ -102,21 +102,21 @@ export function JoinRoomPage() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-cinema-bg">
+    <div className="min-h-screen flex flex-col bg-[#eef0f3] text-[#0b0c0e]">
       <Navbar />
 
       <main className="flex flex-1 items-center justify-center px-4 py-10 sm:px-6">
         <div className="w-full max-w-md">
           <div className="glass-card p-6 sm:p-8">
             <div className="mb-6 flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-violet-500/15 text-violet-400">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#1f2de6]/10 text-[#1f2de6]">
                 <Users className="h-5 w-5" />
               </div>
               <div>
-                <h1 className="text-xl font-bold text-white sm:text-2xl">
+                <h1 className="text-xl font-medium text-[#0b0c0e] sm:text-2xl">
                   Join a Watch Room
                 </h1>
-                <p className="text-xs sm:text-sm text-zinc-400">
+                <p className="text-xs sm:text-sm text-[#5d6470]">
                   Enter your name and the 6-character code from the host
                 </p>
               </div>
@@ -134,7 +134,7 @@ export function JoinRoomPage() {
               <div>
                 <label
                   htmlFor="guest-display-name"
-                  className="mb-2 block text-sm font-medium text-zinc-200"
+                  className="mb-2 block text-sm font-medium text-[#0b0c0e]"
                 >
                   Your Display Name
                 </label>
@@ -149,14 +149,14 @@ export function JoinRoomPage() {
                   }}
                   placeholder="e.g. Sam"
                   autoFocus={!urlCode}
-                  className="w-full rounded-xl border border-cinema-border bg-cinema-bg px-4 py-3 text-base text-white placeholder-zinc-500 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/30"
+                  className="w-full rounded-xl border border-black/15 bg-white px-4 py-3 text-base text-[#0b0c0e] placeholder-[#5d6470]/60 focus:border-[#1f2de6] focus:outline-none focus:ring-2 focus:ring-[#1f2de6]/20"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="join-room-code"
-                  className="mb-2 block text-sm font-medium text-zinc-200"
+                  className="mb-2 block text-sm font-medium text-[#0b0c0e]"
                 >
                   6-Character Room Code
                 </label>
@@ -171,26 +171,26 @@ export function JoinRoomPage() {
                   value={roomCode}
                   onChange={(e) => setRoomCode(normalizeRoomCode(e.target.value))}
                   placeholder="ABC123"
-                  className="w-full rounded-xl border border-cinema-border bg-cinema-bg px-4 py-3 text-center font-mono text-2xl font-bold tracking-[0.3em] text-white placeholder-zinc-600 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/30"
+                  className="w-full rounded-xl border border-black/15 bg-white px-4 py-3 text-center font-mono text-2xl font-bold tracking-[0.3em] text-[#0b0c0e] placeholder-[#5d6470]/50 focus:border-[#1f2de6] focus:outline-none focus:ring-2 focus:ring-[#1f2de6]/20"
                 />
               </div>
 
               {checkingRoom && (
-                <div className="flex items-center gap-2 text-xs text-zinc-400">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-violet-400" />
+                <div className="flex items-center gap-2 text-xs text-[#5d6470]">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#1f2de6]" />
                   Checking room availability...
                 </div>
               )}
 
               {roomPreview?.exists && roomPreview.hasSpace && (
-                <div className="flex items-start gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-sm text-emerald-300">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                <div className="flex items-start gap-2.5 rounded-xl border border-emerald-600/25 bg-emerald-50 p-3.5 text-sm text-emerald-900">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
                   <div>
                     <p className="font-medium">
                       Hosted by {roomPreview.hostName}
                     </p>
                     {roomPreview.movieTitle && (
-                      <p className="mt-0.5 text-xs text-emerald-200/80">
+                      <p className="mt-0.5 text-xs text-emerald-700">
                         Movie queued: {roomPreview.movieTitle}
                       </p>
                     )}
@@ -201,9 +201,9 @@ export function JoinRoomPage() {
               {error && (
                 <div
                   role="alert"
-                  className="flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 p-3.5 text-sm text-red-300"
+                  className="flex items-start gap-2.5 rounded-xl border border-red-600/25 bg-red-50 p-3.5 text-sm text-red-800"
                 >
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
                   <span>{error}</span>
                 </div>
               )}
@@ -211,10 +211,10 @@ export function JoinRoomPage() {
               {quotaExhausted && (
                 <div
                   role="alert"
-                  className="flex flex-col gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 p-3.5 text-sm text-red-300"
+                  className="flex flex-col gap-2.5 rounded-xl border border-red-600/25 bg-red-50 p-3.5 text-sm text-red-800"
                 >
                   <div className="flex items-start gap-2.5">
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
                     <span>
                       Monthly free limit reached ({usage.limit}/{usage.limit} movies used on
                       this account or device). Buy extra movie passes to keep watching!

@@ -7,6 +7,7 @@ import { LoginPage } from './pages/LoginPage';
 import { CreateRoomPage } from './pages/CreateRoomPage';
 import { JoinRoomPage } from './pages/JoinRoomPage';
 import { WatchRoomPage } from './pages/WatchRoomPage';
+import { ContactPage, PrivacyPage, RefundPage, TermsPage } from './pages/LegalPages';
 
 function ProtectedRoute({ children }) {
   const { authEnabled, user, loading } = useAuth();
@@ -18,7 +19,7 @@ function ProtectedRoute({ children }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-cinema-bg text-zinc-300">
+      <div className="min-h-screen flex items-center justify-center bg-[#eef0f3] text-[#0b0c0e]">
         Checking account session...
       </div>
     );
@@ -39,6 +40,10 @@ export function AppRoutes() {
     <Routes>
       <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/terms" element={<TermsPage />} />
+      <Route path="/privacy" element={<PrivacyPage />} />
+      <Route path="/refund" element={<RefundPage />} />
+      <Route path="/contact" element={<ContactPage />} />
       <Route
         path="/create"
         element={

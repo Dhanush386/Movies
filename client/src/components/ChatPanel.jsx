@@ -82,7 +82,7 @@ export function ChatPanel({
                     {isSelf ? 'You' : msg.senderName}
                   </span>
                   {msg.senderRole === ROLES.HOST && (
-                    <span className="rounded bg-violet-500/20 px-1.5 py-0.2 text-[10px] font-medium text-violet-300">
+                    <span className="rounded bg-[#1f2de6]/25 px-1.5 py-0.2 text-[10px] font-medium text-blue-300">
                       Host
                     </span>
                   )}
@@ -91,7 +91,7 @@ export function ChatPanel({
                 <div
                   className={`max-w-[85%] break-words rounded-2xl px-3.5 py-2 text-sm leading-relaxed ${
                     isSelf
-                      ? 'rounded-tr-sm bg-gradient-to-br from-violet-600 to-purple-600 text-white'
+                      ? 'rounded-tr-sm bg-[#1f2de6] text-white'
                       : 'rounded-tl-sm border border-cinema-border bg-cinema-elevated text-zinc-100'
                   }`}
                 >
@@ -101,8 +101,8 @@ export function ChatPanel({
                   <div className="mt-1 flex items-center gap-1 text-[10px] text-zinc-400">
                     {seenNames.length > 0 ? (
                       <>
-                        <CheckCheck className="h-3 w-3 text-violet-400" />
-                        <span className="text-violet-300">
+                        <CheckCheck className="h-3 w-3 text-blue-400" />
+                        <span className="text-blue-300">
                           {seenNames.length === 1
                             ? 'Seen'
                             : `Seen by ${seenNames.join(', ')}`}
@@ -144,13 +144,13 @@ export function ChatPanel({
             }}
             placeholder="Message watch party..."
             aria-label="Chat message"
-            className="flex-1 rounded-xl border border-cinema-border bg-cinema-bg px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-violet-500 focus:outline-none"
+            className="flex-1 rounded-xl border border-cinema-border bg-cinema-bg px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-blue-500 focus:outline-none"
           />
           <button
             type="submit"
             disabled={!text.trim() || sending}
             aria-label="Send message"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-600 text-white transition hover:bg-violet-500 disabled:opacity-40"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#1f2de6] text-white transition hover:bg-[#1924bd] disabled:opacity-40"
           >
             <Send className="h-4 w-4" />
           </button>
