@@ -11,6 +11,7 @@ import { useAuth } from '../context/AuthContext';
 import { useWatchParty } from '../context/WatchPartyContext';
 import { fetchRoomStatus } from '../services/socket';
 import { normalizeRoomCode } from '../utils/formatters';
+import { extractKeyFromHash } from '../utils/chatCrypto';
 
 export function JoinRoomPage() {
   const { code: urlCode } = useParams();
@@ -90,7 +91,9 @@ export function JoinRoomPage() {
     setError('');
     setJoining(true);
     try {
-      const res = await joinRoom(normalizedCode, trimmedName);
+      const inviteKey =
+        typeof window !== 'undefined' ? extractKeyFromHash(window.location.hash) : null;
+      const res = await joinRoom(normalizedCode, trimmedName, inviteKey);
       if (authEnabled) fetchUsage();
       navigate(`/room/${res.room.code}`);
     } catch (err) {

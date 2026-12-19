@@ -37,6 +37,8 @@ export const SOCKET_EVENTS = {
   CHAT_RECEIVE: 'chat:receive',
   CHAT_HISTORY: 'chat:history',
   CHAT_SEEN: 'chat:seen',
+  CHAT_E2EE_KEY_REQUEST: 'chat:e2ee-key-request',
+  CHAT_E2EE_KEY_SHARE: 'chat:e2ee-key-share',
 
   // Voice calling WebRTC signaling
   VOICE_OFFER: 'voice:offer',
@@ -56,6 +58,7 @@ export const ROOM_CONSTRAINTS = {
   MAX_DISPLAY_NAME_LENGTH: 32,
   MIN_DISPLAY_NAME_LENGTH: 1,
   MAX_CHAT_LENGTH: 500,
+  MAX_ENCRYPTED_CHAT_LENGTH: 2800,
   MAX_CHAT_HISTORY: 100,
   MAX_MOVIE_TITLE_LENGTH: 160,
   RECONNECT_GRACE_MS: 5 * 60 * 1000, // 5 minutes grace for mobile network switches

@@ -25,6 +25,7 @@ import { usePlaybackSync } from '../hooks/usePlaybackSync';
 import { useVoiceCall } from '../hooks/useVoiceCall';
 import { useAuth } from '../context/AuthContext';
 import { isSupabaseClientConfigured } from '../services/supabaseAdapter';
+import { buildInviteUrlWithKey } from '../utils/chatCrypto';
 
 function RemoteVoiceAudio({ stream }) {
   const audioRef = useRef(null);
@@ -51,6 +52,9 @@ export function WatchRoomPage() {
     iceServers,
     chatMessages,
     chatSeenByPeer,
+    roomKeyBase64,
+    roomKeyFingerprint,
+    e2eeReady,
     playbackState,
     roomError,
     roomClosedReason,
@@ -274,7 +278,7 @@ export function WatchRoomPage() {
 
   const handleShareInvite = async () => {
     if (!room?.code) return;
-    const url = `${window.location.origin}/join/${room.code}`;
+    const url = buildInviteUrlWithKey(window.location.origin, room.code, roomKeyBase64);
     if (navigator.share) {
       try {
         await navigator.share({
@@ -535,6 +539,8 @@ export function WatchRoomPage() {
                     currentParticipantId={participant.id}
                     chatSeenByPeer={chatSeenByPeer}
                     onSendMessage={sendChatMessage}
+                    e2eeReady={e2eeReady}
+                    keyFingerprint={roomKeyFingerprint}
                   />
                 ) : (
                   <ParticipantsPanel
@@ -559,6 +565,8 @@ export function WatchRoomPage() {
                 currentParticipantId={participant.id}
                 chatSeenByPeer={chatSeenByPeer}
                 onSendMessage={sendChatMessage}
+                e2eeReady={e2eeReady}
+                keyFingerprint={roomKeyFingerprint}
               />
             )}
             {mobileTab === 'voice' && (

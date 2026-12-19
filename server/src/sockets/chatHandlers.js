@@ -47,4 +47,37 @@ export function registerChatHandlers(io, socket, roomManager, rateLimiter) {
       lastSeenTimestamp: ts,
     });
   });
+
+  // Zero-knowledge relay for ephemeral ECDH P-256 public key exchange (server never sees room key)
+  socket.on(SOCKET_EVENTS.CHAT_E2EE_KEY_REQUEST, (payload = {}) => {
+    if (!rateLimiter.allow(`e2ee-req:${socket.id}`, 10, 10_000)) return;
+    const ctx = roomManager.getParticipantContext(socket.id);
+    if (!ctx) return;
+    if (!payload?.publicKeyJwk || typeof payload.publicKeyJwk !== 'object') return;
+
+    socket.to(ctx.room.code).emit(SOCKET_EVENTS.CHAT_E2EE_KEY_REQUEST, {
+      fromParticipantId: ctx.participant.id,
+      publicKeyJwk: payload.publicKeyJwk,
+    });
+  });
+
+  socket.on(SOCKET_EVENTS.CHAT_E2EE_KEY_SHARE, (payload = {}) => {
+    if (!rateLimiter.allow(`e2ee-share:${socket.id}`, 20, 10_000)) return;
+    const ctx = roomManager.getParticipantContext(socket.id);
+    if (!ctx) return;
+    if (
+      !payload?.targetParticipantId ||
+      !payload?.hostPublicKeyJwk ||
+      typeof payload?.wrappedRoomKey !== 'string'
+    ) {
+      return;
+    }
+
+    socket.to(ctx.room.code).emit(SOCKET_EVENTS.CHAT_E2EE_KEY_SHARE, {
+      fromParticipantId: ctx.participant.id,
+      targetParticipantId: payload.targetParticipantId,
+      hostPublicKeyJwk: payload.hostPublicKeyJwk,
+      wrappedRoomKey: payload.wrappedRoomKey,
+    });
+  });
 }

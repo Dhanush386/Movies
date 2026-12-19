@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, CheckCheck, MessageSquare, Send } from 'lucide-react';
+import { Check, CheckCheck, Lock, MessageSquare, Send, ShieldCheck } from 'lucide-react';
 import { ROOM_CONSTRAINTS, ROLES } from '@shared/events';
 import { formatChatTime } from '../utils/formatters';
 
@@ -8,6 +8,8 @@ export function ChatPanel({
   currentParticipantId,
   chatSeenByPeer = {},
   onSendMessage,
+  e2eeReady = false,
+  keyFingerprint = '',
 }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -57,6 +59,30 @@ export function ChatPanel({
 
   return (
     <div className="flex h-full min-h-[320px] flex-col">
+      {/* End-to-End Encryption Status Bar */}
+      <div className="flex items-center justify-between gap-2 border-b border-cinema-border/60 bg-cinema-bg/70 px-3 py-1.5 text-[10px]">
+        <span
+          className={`inline-flex items-center gap-1.5 font-medium ${
+            e2eeReady ? 'text-emerald-400' : 'text-amber-300'
+          }`}
+        >
+          {e2eeReady ? (
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+          ) : (
+            <Lock className="h-3 w-3 shrink-0" />
+          )}
+          {e2eeReady ? 'End-to-end encrypted' : 'Securing chat key...'}
+        </span>
+        {e2eeReady && keyFingerprint && (
+          <span
+            title="Compare this safety code with your friend to verify zero-knowledge encryption"
+            className="rounded bg-white/5 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400"
+          >
+            {keyFingerprint}
+          </span>
+        )}
+      </div>
+
       <div className="flex-1 space-y-3 overflow-y-auto p-3 sm:p-4">
         {messages.length === 0 ? (
           <div className="flex h-full min-h-[200px] flex-col items-center justify-center text-center px-4">
@@ -87,6 +113,12 @@ export function ChatPanel({
                     </span>
                   )}
                   <span>{formatChatTime(msg.timestamp)}</span>
+                  {msg.encrypted && (
+                    <Lock
+                      className="h-2.5 w-2.5 text-emerald-400/80"
+                      aria-label="Encrypted message"
+                    />
+                  )}
                 </div>
                 <div
                   className={`max-w-[85%] break-words rounded-2xl px-3.5 py-2 text-sm leading-relaxed ${

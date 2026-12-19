@@ -21,12 +21,13 @@ import { useWatchParty } from '../context/WatchPartyContext';
 import { getSupabaseClient } from '../services/supabaseClient';
 import { getServerBaseUrl } from '../services/socket';
 import { getDeviceHeaders } from '../utils/deviceIdentity';
+import { buildInviteUrlWithKey } from '../utils/chatCrypto';
 
 export function CreateRoomPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { authEnabled, usage, fetchUsage, updateUsage } = useAuth();
-  const { createRoom, room, socketConnected } = useWatchParty();
+  const { createRoom, room, socketConnected, roomKeyBase64 } = useWatchParty();
 
   const quotaExhausted = authEnabled && !usage.isUnlimited && usage.moviesRemaining <= 0;
 
@@ -78,7 +79,7 @@ export function CreateRoomPage() {
   const createdRoom = room?.code ? room : null;
 
   const inviteUrl = createdRoom
-    ? `${window.location.origin}/join/${createdRoom.code}`
+    ? buildInviteUrlWithKey(window.location.origin, createdRoom.code, roomKeyBase64)
     : '';
 
   async function handleSubmit(e) {

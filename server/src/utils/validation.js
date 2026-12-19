@@ -35,9 +35,27 @@ export function validateRoomCode(rawCode) {
   return { valid: true, value: code };
 }
 
+const E2EE_CHAT_REGEX = /^e2ee:v1:[A-Za-z0-9_-]{16}:[A-Za-z0-9_-]+$/;
+
 export function validateChatMessage(rawMessage) {
   if (typeof rawMessage !== 'string') {
     return { valid: false, error: 'Message must be text.' };
+  }
+  const trimmed = rawMessage.trim();
+  if (trimmed.startsWith('e2ee:v1:')) {
+    if (trimmed.length > ROOM_CONSTRAINTS.MAX_ENCRYPTED_CHAT_LENGTH) {
+      return {
+        valid: false,
+        error: 'Encrypted message payload exceeds maximum allowed size.',
+      };
+    }
+    if (!E2EE_CHAT_REGEX.test(trimmed)) {
+      return {
+        valid: false,
+        error: 'Malformed encrypted message envelope.',
+      };
+    }
+    return { valid: true, value: trimmed };
   }
   const message = rawMessage.replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, '').trim();
   if (!message) {
