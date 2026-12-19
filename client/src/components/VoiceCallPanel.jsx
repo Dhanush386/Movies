@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertCircle, Mic, MicOff, PhoneCall, PhoneOff } from 'lucide-react';
+import { AlertCircle, Mic, MicOff, PhoneCall, PhoneOff, ShieldCheck } from 'lucide-react';
 
 export function VoiceCallPanel({
   inCall,
@@ -7,6 +7,8 @@ export function VoiceCallPanel({
   voiceStatus,
   voiceError,
   peerInVoice,
+  e2eeMode = 'dtls-srtp',
+  keyFingerprint = '',
   onStartCall,
   onToggleMute,
   onEndCall,
@@ -74,6 +76,18 @@ export function VoiceCallPanel({
               End
             </button>
           </div>
+        )}
+      </div>
+
+      <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-2.5 py-1.5 text-[10px]">
+        <span className="inline-flex items-center gap-1.5 font-medium text-emerald-400">
+          <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+          {e2eeMode === 'aes-256-gcm'
+            ? 'Auto-encrypted · E2EE (AES-256-GCM)'
+            : 'Auto-encrypted · DTLS-SRTP'}
+        </span>
+        {e2eeMode === 'aes-256-gcm' && keyFingerprint && (
+          <span className="font-mono text-zinc-400">{keyFingerprint}</span>
         )}
       </div>
 

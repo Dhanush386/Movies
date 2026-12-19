@@ -179,6 +179,8 @@ export function WatchRoomPage() {
     participantId: participant?.id,
     iceServers,
     onlinePeers,
+    roomKeyBase64,
+    roomCode: room?.code || '',
   });
 
   // Track unread messages and send Seen receipts when Chat is visible
@@ -491,6 +493,8 @@ export function WatchRoomPage() {
               voiceStatus={voice.voiceStatus}
               voiceError={voice.voiceError}
               peerInVoice={voice.peerInVoice}
+              e2eeMode={voice.voiceE2eeMode}
+              keyFingerprint={roomKeyFingerprint}
               onStartCall={voice.startVoiceCall}
               onToggleMute={voice.toggleMute}
               onEndCall={voice.endVoiceCall}
@@ -577,6 +581,8 @@ export function WatchRoomPage() {
                   voiceStatus={voice.voiceStatus}
                   voiceError={voice.voiceError}
                   peerInVoice={voice.peerInVoice}
+                  e2eeMode={voice.voiceE2eeMode}
+                  keyFingerprint={roomKeyFingerprint}
                   onStartCall={voice.startVoiceCall}
                   onToggleMute={voice.toggleMute}
                   onEndCall={voice.endVoiceCall}

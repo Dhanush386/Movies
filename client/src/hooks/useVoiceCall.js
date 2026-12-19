@@ -1,22 +1,93 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SOCKET_EVENTS } from '@shared/events';
+import {
+  attachEncodedStreamsTransform,
+  createVoiceE2eeWorker,
+  deriveVoiceFrameKey,
+  getVoiceE2eeCapabilities,
+} from '../utils/voiceE2ee';
 
 export function useVoiceCall({
   socket,
   participantId,
   iceServers,
   onlinePeers = [],
+  roomKeyBase64 = null,
+  roomCode = '',
 }) {
   const [inCall, setInCall] = useState(false);
   const [muted, setMuted] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState('idle'); // idle | connecting | connected | error
   const [voiceError, setVoiceError] = useState('');
   const [remoteVoiceStreams, setRemoteVoiceStreams] = useState([]); // [{ peerId, stream }]
+  const [voiceE2eeMode, setVoiceE2eeMode] = useState('dtls-srtp'); // 'aes-256-gcm' | 'dtls-srtp'
 
   const peersRef = useRef(new Map()); // peerId -> { pc, pendingIce, makingOffer, ignoreOffer }
   const localStreamRef = useRef(null);
   const inCallRef = useRef(false);
   inCallRef.current = inCall;
+  const voiceKeyRef = useRef(null);
+  const roomKeyBase64Ref = useRef(roomKeyBase64);
+  roomKeyBase64Ref.current = roomKeyBase64;
+  const roomCodeRef = useRef(roomCode);
+  roomCodeRef.current = roomCode;
+  const workerRef = useRef(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const caps = getVoiceE2eeCapabilities();
+    if (!roomKeyBase64 || !caps.supported) {
+      voiceKeyRef.current = null;
+      setVoiceE2eeMode('dtls-srtp');
+      return undefined;
+    }
+
+    deriveVoiceFrameKey(roomKeyBase64, roomCode)
+      .then((derived) => {
+        if (cancelled) return;
+        voiceKeyRef.current = derived;
+        setVoiceE2eeMode(derived ? 'aes-256-gcm' : 'dtls-srtp');
+      })
+      .catch(() => {
+        if (cancelled) return;
+        voiceKeyRef.current = null;
+        setVoiceE2eeMode('dtls-srtp');
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [roomKeyBase64, roomCode]);
+
+  const attachVoiceTransform = useCallback((member, operation) => {
+    if (!member || !roomKeyBase64Ref.current) return;
+    const caps = getVoiceE2eeCapabilities();
+    if (!caps.supported) return;
+
+    if (caps.mode === 'script-transform') {
+      if (!workerRef.current) {
+        workerRef.current = createVoiceE2eeWorker();
+      }
+      if (workerRef.current && !member._cinesyncScriptTransformSet) {
+        try {
+          member.transform = new window.RTCRtpScriptTransform(workerRef.current, {
+            operation,
+            roomKeyBase64: roomKeyBase64Ref.current,
+            roomCode: roomCodeRef.current,
+          });
+          member._cinesyncScriptTransformSet = true;
+          setVoiceE2eeMode('aes-256-gcm');
+        } catch {
+          // Keep standard DTLS-SRTP
+        }
+      }
+    } else if (caps.mode === 'encoded-streams') {
+      const ok = attachEncodedStreamsTransform(member, operation, voiceKeyRef);
+      if (ok && voiceKeyRef.current) {
+        setVoiceE2eeMode('aes-256-gcm');
+      }
+    }
+  }, []);
 
   const peerInVoice = onlinePeers.some((p) => p.voiceActive);
 
@@ -99,12 +170,17 @@ export function useVoiceCall({
         return existing;
       }
 
-      const pc = new RTCPeerConnection({
+      const caps = getVoiceE2eeCapabilities();
+      const rtcConfig = {
         iceServers:
           iceServers && iceServers.length > 0
             ? iceServers
             : [{ urls: 'stun:stun.l.google.com:19302' }],
-      });
+      };
+      if (caps.supported && caps.mode === 'encoded-streams' && roomKeyBase64Ref.current) {
+        rtcConfig.encodedInsertableStreams = true;
+      }
+      const pc = new RTCPeerConnection(rtcConfig);
 
       const entry = {
         pc,
@@ -116,7 +192,8 @@ export function useVoiceCall({
 
       if (localStreamRef.current) {
         localStreamRef.current.getAudioTracks().forEach((track) => {
-          pc.addTrack(track, localStreamRef.current);
+          const sender = pc.addTrack(track, localStreamRef.current);
+          attachVoiceTransform(sender, 'encrypt');
         });
       }
 
@@ -132,6 +209,9 @@ export function useVoiceCall({
       };
 
       pc.ontrack = (event) => {
+        if (event.receiver) {
+          attachVoiceTransform(event.receiver, 'decrypt');
+        }
         const stream = event.streams?.[0] || new MediaStream([event.track]);
         setRemoteVoiceStreams((prev) => {
           const filtered = prev.filter((item) => item.peerId !== peerId);
@@ -170,7 +250,7 @@ export function useVoiceCall({
 
       return entry;
     },
-    [iceServers, socket, syncAggregateVoiceStatus]
+    [attachVoiceTransform, iceServers, socket, syncAggregateVoiceStatus]
   );
 
   const sendOfferToPeer = useCallback(
@@ -381,6 +461,14 @@ export function useVoiceCall({
   useEffect(() => {
     return () => {
       cleanupVoice(false);
+      if (workerRef.current) {
+        try {
+          workerRef.current.terminate();
+        } catch {
+          // Ignore
+        }
+        workerRef.current = null;
+      }
     };
   }, [cleanupVoice]);
 
@@ -391,6 +479,7 @@ export function useVoiceCall({
     voiceError,
     peerInVoice,
     remoteVoiceStreams,
+    voiceE2eeMode,
     startVoiceCall,
     toggleMute,
     endVoiceCall,
