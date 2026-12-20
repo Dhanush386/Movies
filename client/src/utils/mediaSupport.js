@@ -55,7 +55,7 @@ export function captureVideoElementStream(videoElement) {
   return stream;
 }
 
-const SUPPORTED_EXTENSIONS = ['.mp4', '.m4v', '.webm', '.ogg', '.ogv', '.mov'];
+const SUPPORTED_EXTENSIONS = ['.mp4', '.m4v', '.webm', '.ogg', '.ogv', '.mov', '.mkv'];
 
 export function validateLocalMovieFile(file) {
   if (!file) {

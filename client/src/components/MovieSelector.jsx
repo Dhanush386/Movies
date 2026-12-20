@@ -67,7 +67,7 @@ export function MovieSelector({
       <input
         ref={singleInputRef}
         type="file"
-        accept="video/mp4,video/webm,video/ogg,.mp4,.m4v,.webm,.ogv,.mov"
+        accept="video/*,.mp4,.m4v,.webm,.ogg,.ogv,.mov,.mkv"
         className="hidden"
         data-testid="movie-single-file-input"
         onChange={(e) => {
@@ -80,7 +80,7 @@ export function MovieSelector({
         ref={inputRef}
         type="file"
         multiple
-        accept="video/mp4,video/webm,video/ogg,.mp4,.m4v,.webm,.ogv,.mov"
+        accept="video/*,.mp4,.m4v,.webm,.ogg,.ogv,.mov,.mkv"
         className="hidden"
         data-testid="movie-file-input"
         onChange={(e) => {
@@ -93,7 +93,7 @@ export function MovieSelector({
         ref={queueInputRef}
         type="file"
         multiple
-        accept="video/mp4,video/webm,video/ogg,.mp4,.m4v,.webm,.ogv,.mov"
+        accept="video/*,.mp4,.m4v,.webm,.ogg,.ogv,.mov,.mkv"
         className="hidden"
         data-testid="movie-queue-input"
         onChange={(e) => {
