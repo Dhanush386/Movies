@@ -137,6 +137,23 @@ export function AuthProvider({ children }) {
     return data;
   }, []);
 
+  const signInWithGoogle = useCallback(async (redirectPath = '/create') => {
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      throw new Error('Authentication requires Supabase configuration.');
+    }
+    const safeRedirect =
+      redirectPath && redirectPath.startsWith('/') ? redirectPath : '/create';
+    const { data, error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: `${window.location.origin}${safeRedirect}`,
+      },
+    });
+    if (error) throw error;
+    return data;
+  }, []);
+
   const signOut = useCallback(async () => {
     const supabase = getSupabaseClient();
     if (supabase) {
@@ -159,6 +176,7 @@ export function AuthProvider({ children }) {
         updateUsage: setUsage,
         signIn,
         signUp,
+        signInWithGoogle,
         signOut,
       }}
     >

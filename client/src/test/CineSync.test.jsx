@@ -332,7 +332,7 @@ describe('CineSync Frontend Component Tests', () => {
       expect(mockSignIn).toHaveBeenCalledWith('test@gmail.com', 'secret123');
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /Sign Up Free/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Sign Up$/i }));
     expect(
       screen.getByRole('heading', { name: /Create Free Account/i })
     ).toBeInTheDocument();
