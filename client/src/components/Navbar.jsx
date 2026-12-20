@@ -46,11 +46,11 @@ export function Navbar({ rightSlot = null, tone = 'light' }) {
             : 'border-black/10 bg-[#eef0f3] text-[#0b0c0e]'
         }`}
       >
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-3 sm:px-6 lg:px-8">
           <Link to="/" className="focus:outline-none shrink-0">
             <Logo tone={tone} />
           </Link>
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             {rightSlot || (
               <>
                 {authEnabled && user ? (
@@ -59,10 +59,15 @@ export function Navbar({ rightSlot = null, tone = 'light' }) {
                       type="button"
                       onClick={() => setUpgradeOpen(true)}
                       title="View monthly quota or get extra movie passes"
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition hover:opacity-90 ${badgeToneClass}`}
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 sm:px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap transition hover:opacity-90 ${badgeToneClass}`}
                     >
-                      <Film className="h-3 w-3" />
-                      <span>{quotaText}</span>
+                      <Film className="h-3 w-3 shrink-0" />
+                      <span className="sm:hidden">
+                        {usage.isUnlimited
+                          ? '∞'
+                          : `${usage.moviesRemaining}/${usage.limit}`}
+                      </span>
+                      <span className="hidden sm:inline">{quotaText}</span>
                     </button>
                     <span
                       className={`hidden md:inline max-w-[160px] truncate text-xs ${
@@ -73,23 +78,28 @@ export function Navbar({ rightSlot = null, tone = 'light' }) {
                     </span>
                     <Link
                       to="/join"
-                      className={`hidden sm:inline-flex rounded-lg px-3 py-2 text-sm font-medium transition ${
+                      className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-lg px-2 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-sm font-medium transition ${
                         isDark
-                          ? 'text-zinc-300 hover:bg-cinema-elevated hover:text-white'
+                          ? 'text-zinc-200 hover:bg-cinema-elevated hover:text-white'
                           : 'text-[#0b0c0e] hover:bg-[#e2e5ea]'
                       }`}
                     >
-                      Join Room
+                      <span className="sm:hidden">Join</span>
+                      <span className="hidden sm:inline">Join Room</span>
                     </Link>
-                    <Link to="/create" className="btn-primary !px-3.5 !py-2 text-xs sm:text-sm">
-                      Create Room
+                    <Link
+                      to="/create"
+                      className="btn-primary shrink-0 whitespace-nowrap !px-2.5 sm:!px-3.5 !py-1.5 sm:!py-2 text-xs sm:text-sm"
+                    >
+                      <span className="sm:hidden">Create</span>
+                      <span className="hidden sm:inline">Create Room</span>
                     </Link>
                     <button
                       type="button"
                       onClick={handleSignOut}
                       aria-label="Sign out"
                       title="Sign out"
-                      className={`inline-flex items-center justify-center rounded-lg border p-2 transition ${
+                      className={`inline-flex shrink-0 items-center justify-center rounded-lg border p-1.5 sm:p-2 transition ${
                         isDark
                           ? 'border-cinema-border bg-cinema-elevated text-zinc-300 hover:text-white'
                           : 'border-black/15 bg-white text-[#5d6470] hover:border-black/30 hover:text-[#0b0c0e]'
@@ -102,7 +112,7 @@ export function Navbar({ rightSlot = null, tone = 'light' }) {
                   <>
                     <Link
                       to="/join"
-                      className={`rounded-lg px-3 py-2 text-sm font-medium transition ${
+                      className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-lg px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-sm font-medium transition ${
                         isDark
                           ? 'text-zinc-300 hover:bg-cinema-elevated hover:text-white'
                           : 'text-[#0b0c0e] hover:bg-[#e2e5ea]'
@@ -110,13 +120,16 @@ export function Navbar({ rightSlot = null, tone = 'light' }) {
                     >
                       Join Room
                     </Link>
-                    <Link to="/create" className="btn-primary !px-3.5 !py-2 text-xs sm:text-sm">
+                    <Link
+                      to="/create"
+                      className="btn-primary shrink-0 whitespace-nowrap !px-3 sm:!px-3.5 !py-1.5 sm:!py-2 text-xs sm:text-sm"
+                    >
                       Create Room
                     </Link>
                     {authEnabled && (
                       <Link
                         to="/login"
-                        className="btn-secondary !px-3 !py-2 text-xs sm:text-sm"
+                        className="btn-secondary shrink-0 whitespace-nowrap !px-2.5 sm:!px-3 !py-1.5 sm:!py-2 text-xs sm:text-sm"
                       >
                         Sign In
                       </Link>

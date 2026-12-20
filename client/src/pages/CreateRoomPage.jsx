@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowRight,
@@ -293,6 +293,16 @@ export function CreateRoomPage() {
                   {socketConnected
                     ? 'Connected to CineSync signaling server'
                     : 'Connecting to signaling server...'}
+                </div>
+
+                <div className="border-t border-black/10 pt-4 text-center text-xs sm:text-sm text-[#5d6470]">
+                  Joining a friend&apos;s watch party?{' '}
+                  <Link
+                    to="/join"
+                    className="font-semibold text-[#1f2de6] hover:underline"
+                  >
+                    Join Room →
+                  </Link>
                 </div>
               </form>
               </div>
