@@ -130,6 +130,7 @@ export function WatchRoomPage() {
     room?.settings?.maxParticipants || ROOM_CONSTRAINTS.DEFAULT_MAX_PARTICIPANTS;
 
   const localMovie = useLocalMovie(hostVideoRef);
+  const [upNextNotice, setUpNextNotice] = useState('');
 
   useEffect(() => {
     if (authEnabled && isHost && localMovie.ready) {
@@ -182,6 +183,32 @@ export function WatchRoomPage() {
     roomKeyBase64,
     roomCode: room?.code || '',
   });
+
+  // Automatically play queued next movie from 00:00 once loaded
+  useEffect(() => {
+    if (!isHost || !localMovie.ready) return undefined;
+    if (!localMovie.consumePendingAutoPlay()) return undefined;
+    const timer = setTimeout(() => {
+      playback.seekTo(0);
+      playback.play();
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [isHost, localMovie.ready, localMovie.movieTitle, localMovie.consumePendingAutoPlay, playback]);
+
+  const handleAdvanceQueue = () => {
+    const next = localMovie.playNextInQueue();
+    if (next) {
+      setUpNextNotice(`Up next: ${next.title}`);
+      setTimeout(() => setUpNextNotice(''), 4000);
+    }
+  };
+
+  const handleHostMovieEnded = () => {
+    if (!isHost) return;
+    if (localMovie.autoPlayNext && localMovie.queue.length > 0) {
+      handleAdvanceQueue();
+    }
+  };
 
   // Track unread messages and send Seen receipts when Chat is visible
   useEffect(() => {
@@ -464,7 +491,19 @@ export function WatchRoomPage() {
             playback={playback}
             duration={activeMovieDuration}
             canControl={canControlPlayback}
+            onEnded={handleHostMovieEnded}
+            onPlayNext={handleAdvanceQueue}
+            hasNextMovie={localMovie.queue.length > 0}
           />
+
+          {upNextNotice && (
+            <div
+              role="status"
+              className="rounded-xl border border-blue-500/30 bg-[#1f2de6]/15 px-3.5 py-2 text-xs font-medium text-blue-200"
+            >
+              {upNextNotice}
+            </div>
+          )}
 
           {isHost && (
             <MovieSelector
@@ -480,6 +519,20 @@ export function WatchRoomPage() {
               streamQuality={streamQuality}
               onChangeStreamQuality={setStreamQuality}
               onSelectFile={localMovie.selectMovieFile}
+              queue={localMovie.queue}
+              autoPlayNext={localMovie.autoPlayNext}
+              onToggleAutoPlayNext={localMovie.setAutoPlayNext}
+              onAddMoviesToQueue={localMovie.addMoviesToQueue}
+              onPlayQueuedMovie={(id) => {
+                const picked = localMovie.playQueuedMovie(id);
+                if (picked) {
+                  setUpNextNotice(`Playing next: ${picked.title}`);
+                  setTimeout(() => setUpNextNotice(''), 4000);
+                }
+              }}
+              onRemoveFromQueue={localMovie.removeFromQueue}
+              onMoveQueueItem={localMovie.moveQueueItem}
+              onClearQueue={localMovie.clearQueue}
             />
           )}
         </div>

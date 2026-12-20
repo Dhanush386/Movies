@@ -16,9 +16,15 @@ export function useLocalMovie(videoRef) {
   const [ready, setReady] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [queue, setQueue] = useState([]); // [{ id, file, title, size }]
+  const [autoPlayNext, setAutoPlayNext] = useState(true);
 
   const objectUrlRef = useRef('');
   const capturedStreamRef = useRef(null);
+  const pendingAutoPlayRef = useRef(false);
+  const queueIdCounterRef = useRef(1);
+  const queueRef = useRef([]);
+  queueRef.current = queue;
 
   const support = checkBrowserStreamingSupport();
 
@@ -153,6 +159,118 @@ export function useLocalMovie(videoRef) {
     return stream;
   }, [ready, videoRef]);
 
+  const addMoviesToQueue = useCallback(
+    (fileList) => {
+      const files = Array.from(fileList || []).filter(Boolean);
+      if (files.length === 0) return false;
+
+      if (!support.hasWebRTC || !support.hasCaptureStream) {
+        setError(
+          'Your browser does not support WebRTC captureStream(). Please use Google Chrome or Microsoft Edge on your laptop to stream a local movie.'
+        );
+        return false;
+      }
+
+      const validFiles = [];
+      let lastError = '';
+      for (const file of files) {
+        const validation = validateLocalMovieFile(file);
+        if (validation.valid) {
+          validFiles.push(file);
+        } else {
+          lastError = validation.error;
+        }
+      }
+
+      if (validFiles.length === 0) {
+        if (lastError) setError(lastError);
+        return false;
+      }
+
+      setError(lastError || '');
+
+      const hasActiveMovie = Boolean(movieTitle || loading);
+      let toQueue = validFiles;
+
+      if (!hasActiveMovie) {
+        selectMovieFile(validFiles[0]);
+        toQueue = validFiles.slice(1);
+      }
+
+      if (toQueue.length > 0) {
+        const newItems = toQueue.map((file) => {
+          queueIdCounterRef.current += 1;
+          return {
+            id: `q-${Date.now()}-${queueIdCounterRef.current}`,
+            file,
+            title: file.name,
+            size: file.size,
+          };
+        });
+        setQueue((prev) => [...prev, ...newItems]);
+      }
+
+      return true;
+    },
+    [loading, movieTitle, selectMovieFile, support.hasCaptureStream, support.hasWebRTC]
+  );
+
+  const playNextInQueue = useCallback(() => {
+    const nextItem = queueRef.current[0] || null;
+    if (!nextItem) return null;
+    setQueue((prev) => prev.filter((item) => item.id !== nextItem.id));
+    pendingAutoPlayRef.current = true;
+    const loaded = selectMovieFile(nextItem.file);
+    if (!loaded) {
+      pendingAutoPlayRef.current = false;
+      return null;
+    }
+    return nextItem;
+  }, [selectMovieFile]);
+
+  const playQueuedMovie = useCallback(
+    (id) => {
+      const target = queue.find((item) => item.id === id);
+      if (!target) return null;
+      setQueue((prev) => prev.filter((item) => item.id !== id));
+      pendingAutoPlayRef.current = true;
+      const loaded = selectMovieFile(target.file);
+      if (!loaded) {
+        pendingAutoPlayRef.current = false;
+        return null;
+      }
+      return target;
+    },
+    [queue, selectMovieFile]
+  );
+
+  const removeFromQueue = useCallback((id) => {
+    setQueue((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
+  const moveQueueItem = useCallback((id, direction) => {
+    setQueue((prev) => {
+      const idx = prev.findIndex((item) => item.id === id);
+      if (idx === -1) return prev;
+      const nextIdx = idx + direction;
+      if (nextIdx < 0 || nextIdx >= prev.length) return prev;
+      const copy = [...prev];
+      const [moved] = copy.splice(idx, 1);
+      copy.splice(nextIdx, 0, moved);
+      return copy;
+    });
+  }, []);
+
+  const clearQueue = useCallback(() => {
+    setQueue([]);
+  }, []);
+
+  const consumePendingAutoPlay = useCallback(() => {
+    if (!pendingAutoPlayRef.current) return false;
+    pendingAutoPlayRef.current = false;
+    return true;
+  }, []);
+
   return {
     movieFile,
     objectUrl,
@@ -165,7 +283,17 @@ export function useLocalMovie(videoRef) {
     loading,
     error,
     support,
+    queue,
+    autoPlayNext,
+    setAutoPlayNext,
     selectMovieFile,
+    addMoviesToQueue,
+    playNextInQueue,
+    playQueuedMovie,
+    removeFromQueue,
+    moveQueueItem,
+    clearQueue,
+    consumePendingAutoPlay,
     cleanupCurrentMovie,
     getCaptureStream,
     mediaHandlers: {

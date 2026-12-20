@@ -11,6 +11,7 @@ import {
   RotateCcw,
   RotateCw,
   Scan,
+  SkipForward,
   Volume2,
   VolumeX,
   WifiOff,
@@ -46,6 +47,9 @@ export function VideoPlayer({
   playback,
   duration,
   canControl,
+  onEnded,
+  onPlayNext,
+  hasNextMovie = false,
 }) {
   const containerRef = useRef(null);
   const hideControlsTimerRef = useRef(null);
@@ -294,6 +298,7 @@ export function VideoPlayer({
               stopBuffering();
               playback.onHostNativePause?.();
             }}
+            onEnded={onEnded}
             className={`h-full w-full ${
               isFullscreen && fillScreen ? 'object-cover' : 'object-contain'
             }`}
@@ -558,6 +563,19 @@ export function VideoPlayer({
               <RotateCw className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">10s</span>
             </button>
+
+            {isHost && hasNextMovie && onPlayNext && (
+              <button
+                type="button"
+                onClick={onPlayNext}
+                aria-label="Play next movie in queue"
+                title="Play next movie"
+                className="flex h-10 items-center gap-1 rounded-xl border border-blue-500/40 bg-[#1f2de6]/20 px-2.5 text-xs font-medium text-blue-200 transition hover:bg-[#1f2de6] hover:text-white"
+              >
+                <SkipForward className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Next</span>
+              </button>
+            )}
 
             <button
               type="button"
