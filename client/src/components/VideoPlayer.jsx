@@ -124,14 +124,14 @@ export function VideoPlayer({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [canControl, duration, hasRemoteStream, objectUrl, playback]);
 
-  const scheduleHideControls = () => {
+  const scheduleHideControls = (delayMs = 1500) => {
     if (hideControlsTimerRef.current) {
       clearTimeout(hideControlsTimerRef.current);
     }
     setShowFsControls(true);
     hideControlsTimerRef.current = setTimeout(() => {
       setShowFsControls(false);
-    }, 3000);
+    }, delayMs);
   };
 
   useEffect(() => {
@@ -273,7 +273,9 @@ export function VideoPlayer({
       onTouchStart={() => isFullscreen && scheduleHideControls()}
       className={
         isFullscreen
-          ? 'relative flex h-screen w-screen flex-col overflow-hidden bg-black'
+          ? `relative flex h-screen w-screen flex-col overflow-hidden bg-black ${
+              showFsControls ? '' : 'cursor-none'
+            }`
           : theater3D
           ? 'theater-stage-3d relative flex flex-col rounded-2xl'
           : 'flex flex-col overflow-hidden rounded-2xl border border-cinema-border bg-black shadow-cinema'
@@ -296,6 +298,9 @@ export function VideoPlayer({
         onClick={() => {
           if (isFullscreen) {
             if (showFsControls) {
+              if (hideControlsTimerRef.current) {
+                clearTimeout(hideControlsTimerRef.current);
+              }
               setShowFsControls(false);
             } else {
               scheduleHideControls();
