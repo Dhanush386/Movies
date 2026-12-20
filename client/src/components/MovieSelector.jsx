@@ -39,6 +39,7 @@ export function MovieSelector({
   onClearQueue,
   compact = false,
 }) {
+  const singleInputRef = useRef(null);
   const inputRef = useRef(null);
   const queueInputRef = useRef(null);
   const [dragging, setDragging] = useState(false);
@@ -62,7 +63,19 @@ export function MovieSelector({
   };
 
   return (
-    <div className={`theater-card ${compact ? 'p-4' : 'p-5 sm:p-6'}`}>
+    <div className={`theater-card relative z-10 ${compact ? 'p-4' : 'p-5 sm:p-6'}`}>
+      <input
+        ref={singleInputRef}
+        type="file"
+        accept="video/mp4,video/webm,video/ogg,.mp4,.m4v,.webm,.ogv,.mov"
+        className="hidden"
+        data-testid="movie-single-file-input"
+        onChange={(e) => {
+          handlePrimaryFiles(e.target.files);
+          e.target.value = '';
+        }}
+      />
+
       <input
         ref={inputRef}
         type="file"
@@ -124,20 +137,32 @@ export function MovieSelector({
             <Film className="h-6 w-6" />
           </div>
           <h3 className="text-base font-semibold text-white">
-            Select Local Movie Files
+            Select a Local Movie
           </h3>
           <p className="mt-1 max-w-md text-xs sm:text-sm text-zinc-400">
-            Choose one or more MP4/WebM files to watch in a row. Movies stay on your
-            device and play automatically one after another via WebRTC.
+            Choose one MP4 or WebM movie, or add multiple movies to watch in a row.
+            Files stay on your device and stream directly via WebRTC.
           </p>
-          <button
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            className="btn-primary mt-4"
-          >
-            <FolderOpen className="h-4 w-4" />
-            Choose Movie File(s)
-          </button>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => singleInputRef.current?.click()}
+              className="btn-primary"
+            >
+              <FolderOpen className="h-4 w-4" />
+              Choose Movie
+            </button>
+            {onAddMoviesToQueue && (
+              <button
+                type="button"
+                onClick={() => inputRef.current?.click()}
+                className="btn-theater-secondary"
+              >
+                <ListVideo className="h-4 w-4" />
+                Select Multiple Movies
+              </button>
+            )}
+          </div>
         </div>
       ) : (
         <div className="space-y-4">
