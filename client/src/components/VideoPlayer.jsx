@@ -90,6 +90,40 @@ export function VideoPlayer({
     }
   }, [playback.isPlaying]);
 
+  // Keyboard shortcuts: Right Arrow (+10s), Left Arrow (-10s), Space (Play/Pause)
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target;
+      const tag = target?.tagName?.toUpperCase();
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+
+      if (e.key === 'ArrowRight') {
+        if (!canControl || duration <= 0) return;
+        e.preventDefault();
+        playback.seekBy(10);
+      } else if (e.key === 'ArrowLeft') {
+        if (!canControl || duration <= 0) return;
+        e.preventDefault();
+        playback.seekBy(-10);
+      } else if (e.key === ' ' || e.code === 'Space') {
+        if (!canControl || (!objectUrl && !hasRemoteStream)) return;
+        e.preventDefault();
+        playback.togglePlay();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [canControl, duration, hasRemoteStream, objectUrl, playback]);
+
   const scheduleHideControls = () => {
     if (hideControlsTimerRef.current) {
       clearTimeout(hideControlsTimerRef.current);
