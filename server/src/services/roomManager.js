@@ -195,10 +195,10 @@ export class RoomManager {
     const maxParticipants =
       room.settings.maxParticipants || ROOM_CONSTRAINTS.DEFAULT_MAX_PARTICIPANTS;
     if (room.participants.size >= maxParticipants) {
-      const offlineGuest = Array.from(room.participants.values()).find(
+      const hasOfflineGuest = Array.from(room.participants.values()).some(
         (p) => p.role === ROLES.GUEST && !p.online
       );
-      if (offlineGuest) {
+      if (hasOfflineGuest) {
         return {
           error: 'A guest is temporarily reconnecting. Please wait or ask the host to free the slot.',
           code: 'GUEST_RECONNECTING',
@@ -489,7 +489,7 @@ export class RoomManager {
     const guest = targetParticipantId
       ? room.participants.get(targetParticipantId)
       : Array.from(room.participants.values()).find((p) => p.role === ROLES.GUEST);
-    if (!guest || guest.role !== ROLES.GUEST) {
+    if (guest?.role !== ROLES.GUEST) {
       return { error: 'Guest not found in the room.' };
     }
 

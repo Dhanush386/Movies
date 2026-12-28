@@ -20,6 +20,20 @@ import {
   validateVoiceStatePayload,
 } from '../utils/validation.js';
 
+function extractDeviceContext(req) {
+  const forwarded = req.headers['x-forwarded-for'];
+  const clientIp =
+    typeof forwarded === 'string' && forwarded.length > 0
+      ? forwarded.split(',')[0].trim()
+      : req.ip || '';
+  return {
+    deviceId: req.headers['x-device-id'] || '',
+    fingerprintHash: req.headers['x-device-fingerprint'] || '',
+    deviceLabel: req.headers['x-device-label'] || '',
+    ip: clientIp,
+  };
+}
+
 export function createVercelApiApp({ roomService = null } = {}) {
   const app = express();
   const config = getConfig();
@@ -74,20 +88,6 @@ export function createVercelApiApp({ roomService = null } = {}) {
     return next();
   }
 
-  function extractDeviceContext(req) {
-    const forwarded = req.headers['x-forwarded-for'];
-    const clientIp =
-      typeof forwarded === 'string' && forwarded.length > 0
-        ? forwarded.split(',')[0].trim()
-        : req.ip || '';
-    return {
-      deviceId: req.headers['x-device-id'] || '',
-      fingerprintHash: req.headers['x-device-fingerprint'] || '',
-      deviceLabel: req.headers['x-device-label'] || '',
-      ip: clientIp,
-    };
-  }
-
   async function requireUserAuth(req, res, next) {
     try {
       const authHeader = req.headers.authorization || '';
@@ -134,12 +134,12 @@ export function createVercelApiApp({ roomService = null } = {}) {
 
   app.get('/api/billing/plans', (_req, res) => {
     const liveConfig = getConfig();
-    const provider =
-      liveConfig.razorpayKeyId && liveConfig.razorpayKeySecret
-        ? 'razorpay'
-        : liveConfig.stripeSecretKey
-        ? 'stripe'
-        : 'none';
+    let provider = 'none';
+    if (liveConfig.razorpayKeyId && liveConfig.razorpayKeySecret) {
+      provider = 'razorpay';
+    } else if (liveConfig.stripeSecretKey) {
+      provider = 'stripe';
+    }
     res.status(200).json({
       ok: true,
       provider,

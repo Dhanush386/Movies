@@ -1,6 +1,43 @@
 import crypto from 'node:crypto';
 import { getConfig } from './env.js';
 
+function buildTurnServerConfig(config, roomCode, participantId) {
+  const turnUrls = config.turnUrl
+    .split(',')
+    .map((u) => u.trim())
+    .filter(Boolean)
+    .map((u) => (/^turns?:/i.test(u) ? u : `turn:${u}`));
+
+  if (turnUrls.length === 0) return null;
+
+  const urls = turnUrls.length === 1 ? turnUrls[0] : turnUrls;
+
+  if (config.turnStaticAuthSecret) {
+    const ttl = Number.isFinite(config.turnCredentialTtlSeconds)
+      ? config.turnCredentialTtlSeconds
+      : 43200;
+    const expiry = Math.floor(Date.now() / 1000) + ttl;
+    const username = `${expiry}:${roomCode}-${participantId}`;
+    const hmac = crypto.createHmac('sha1', config.turnStaticAuthSecret);
+    hmac.update(username);
+    return {
+      urls,
+      username,
+      credential: hmac.digest('base64'),
+    };
+  }
+
+  if (config.turnUsername && config.turnCredential) {
+    return {
+      urls,
+      username: config.turnUsername,
+      credential: config.turnCredential,
+    };
+  }
+
+  return null;
+}
+
 /**
  * Generates ICE server configuration (STUN + optional TURN) for an authorized room participant.
  * Supports both static TURN credentials and coturn REST API ephemeral HMAC-SHA1 credentials
@@ -18,35 +55,9 @@ export function getIceServersForParticipant(roomCode, participantId) {
   }
   iceServers.push({ urls: 'stun:stun.cloudflare.com:3478' });
 
-  const turnUrls = config.turnUrl
-    .split(',')
-    .map((u) => u.trim())
-    .filter(Boolean)
-    .map((u) => (/^turns?:/i.test(u) ? u : `turn:${u}`));
-
-  if (turnUrls.length > 0) {
-    if (config.turnStaticAuthSecret) {
-      const ttl = Number.isFinite(config.turnCredentialTtlSeconds)
-        ? config.turnCredentialTtlSeconds
-        : 43200;
-      const expiry = Math.floor(Date.now() / 1000) + ttl;
-      const username = `${expiry}:${roomCode}-${participantId}`;
-      const hmac = crypto.createHmac('sha1', config.turnStaticAuthSecret);
-      hmac.update(username);
-      const credential = hmac.digest('base64');
-
-      iceServers.push({
-        urls: turnUrls.length === 1 ? turnUrls[0] : turnUrls,
-        username,
-        credential,
-      });
-    } else if (config.turnUsername && config.turnCredential) {
-      iceServers.push({
-        urls: turnUrls.length === 1 ? turnUrls[0] : turnUrls,
-        username: config.turnUsername,
-        credential: config.turnCredential,
-      });
-    }
+  const turnConfig = buildTurnServerConfig(config, roomCode, participantId);
+  if (turnConfig) {
+    iceServers.push(turnConfig);
   }
 
   return iceServers;

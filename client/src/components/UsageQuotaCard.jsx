@@ -7,25 +7,27 @@ import { CreditCard } from 'lucide-react';
 export function UsageQuotaCard({ usage, quotaExhausted, onUpgrade }) {
   const isUnlimited = Boolean(usage?.isUnlimited);
 
+  let planTitle = 'Monthly Free Plan';
+  if (isUnlimited) {
+    planTitle = 'Unlimited Access Active';
+  } else if (usage.extraCredits > 0) {
+    planTitle = `Free + ${usage.extraCredits} Extra Passes`;
+  }
+
+  let statusColorClass = 'text-[#1f2de6]';
+  if (isUnlimited) {
+    statusColorClass = 'text-emerald-700';
+  } else if (quotaExhausted) {
+    statusColorClass = 'text-red-700';
+  }
+
   return (
     <div className="rounded-xl border border-black/10 bg-[#eef0f3] p-3.5">
       <div className="flex items-center justify-between text-xs">
         <span className="font-medium text-[#0b0c0e]">
-          {isUnlimited
-            ? 'Unlimited Access Active'
-            : usage.extraCredits > 0
-            ? `Free + ${usage.extraCredits} Extra Passes`
-            : 'Monthly Free Plan'}
+          {planTitle}
         </span>
-        <span
-          className={`font-semibold ${
-            isUnlimited
-              ? 'text-emerald-700'
-              : quotaExhausted
-              ? 'text-red-700'
-              : 'text-[#1f2de6]'
-          }`}
-        >
+        <span className={`font-semibold ${statusColorClass}`}>
           {isUnlimited ? 'Unlimited' : `${usage.moviesRemaining} movies left`}
         </span>
       </div>

@@ -54,7 +54,7 @@ const FAQS = [
   },
   {
     q: 'Monthly CineSync movie quota',
-    a: `Every verified account includes ${QUOTA_LIMITS.FREE_MOVIES_PER_MONTH} free watch parties per month. Extra passes (${PRICING_PLANS.map((p) => `₹${p.priceInr}`).join(', ')}) are available via Razorpay.`,
+    a: `Every verified account includes ${QUOTA_LIMITS.FREE_MOVIES_PER_MONTH} free watch parties per month. Extra passes (${PRICING_PLANS.map((p) => '₹' + p.priceInr).join(', ')}) are available via Razorpay.`,
   },
   {
     q: 'CineSync price refunds',
@@ -82,7 +82,7 @@ export function LandingPage() {
       return import(/* @vite-ignore */ url);
     };
 
-    (async () => {
+    void (async () => {
       try {
         delete document.documentElement.dataset.ready;
         window.tasteBackgrounds?.detect?.();
@@ -142,22 +142,22 @@ export function LandingPage() {
                   <div className="menu-col span-3">
                     <p className="t-label">Screening</p>
                     <a href="#player-room">
-                      Synchronized player
+                      Synchronized player{' '}
                       <span>Shared play, pause, and seek</span>
                     </a>
                     <a href="#features">
-                      WebRTC streaming
+                      WebRTC streaming{' '}
                       <span>Direct local MP4 and WebM tracks</span>
                     </a>
                   </div>
                   <div className="menu-col span-3">
                     <p className="t-label">Together</p>
                     <a href="#features">
-                      Two-way voice
+                      Two-way voice{' '}
                       <span>Echo-cancelled audio channel</span>
                     </a>
                     <a href="#how-it-works">
-                      Mobile browser join
+                      Mobile browser join{' '}
                       <span>Works in Chrome and iOS Safari</span>
                     </a>
                   </div>
@@ -253,7 +253,7 @@ export function LandingPage() {
             <div className="hero-text grid hero__grid">
               <div className="hero__text span-5">
                 <p className="hero__kicker">
-                  <span className="dot" aria-hidden="true" />
+                  <span className="dot" aria-hidden="true" />{' '}
                   Private P2P watch parties for laptop and mobile
                 </p>
                 <h1 id="hero-h">Watch party app: Watch Together, Anywhere.</h1>
@@ -684,7 +684,7 @@ export function LandingPage() {
                       <ul className="ui-checks__list">
                         <li className="ui-check is-done">
                           <span className="ui-check__box">
-                            <svg viewBox="0 0 16 16">
+                            <svg viewBox="0 0 16 16" aria-hidden="true">
                               <path d="m4.5 8.2 2.3 2.3 4.7-5" />
                             </svg>
                           </span>
@@ -692,7 +692,7 @@ export function LandingPage() {
                         </li>
                         <li className="ui-check is-done">
                           <span className="ui-check__box">
-                            <svg viewBox="0 0 16 16">
+                            <svg viewBox="0 0 16 16" aria-hidden="true">
                               <path d="m4.5 8.2 2.3 2.3 4.7-5" />
                             </svg>
                           </span>
@@ -700,7 +700,7 @@ export function LandingPage() {
                         </li>
                         <li className="ui-check is-done">
                           <span className="ui-check__box">
-                            <svg viewBox="0 0 16 16">
+                            <svg viewBox="0 0 16 16" aria-hidden="true">
                               <path d="m4.5 8.2 2.3 2.3 4.7-5" />
                             </svg>
                           </span>
@@ -708,7 +708,7 @@ export function LandingPage() {
                         </li>
                         <li className="ui-check is-done">
                           <span className="ui-check__box">
-                            <svg viewBox="0 0 16 16">
+                            <svg viewBox="0 0 16 16" aria-hidden="true">
                               <path d="m4.5 8.2 2.3 2.3 4.7-5" />
                             </svg>
                           </span>

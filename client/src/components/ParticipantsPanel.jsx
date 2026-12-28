@@ -50,7 +50,7 @@ export function ParticipantsPanel({
                 </div>
                 <p className="mt-0.5 text-xs text-zinc-400">
                   {p.online ? 'Online' : 'Reconnecting...'} • Status:{' '}
-                  {String(p.streamStatus || 'idle').replace(/_/g, ' ')}
+                  {String(p.streamStatus || 'idle').replaceAll('_', ' ')}
                 </p>
               </div>
 

@@ -148,8 +148,7 @@ export function RealisticHero3D() {
 
     const reducedMotion =
       typeof window !== 'undefined' &&
-      window.matchMedia &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
     if (reducedMotion) {
       pausedRef.current = true;
       setPaused(true);
@@ -630,7 +629,7 @@ export function RealisticHero3D() {
         envRT?.dispose?.();
         renderer?.dispose?.();
         if (dom.parentNode === container) {
-          container.removeChild(dom);
+          dom.remove();
         }
       };
     } catch {

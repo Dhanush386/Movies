@@ -1,5 +1,5 @@
 export function checkBrowserStreamingSupport() {
-  const hasWebRTC = typeof window !== 'undefined' && typeof window.RTCPeerConnection !== 'undefined';
+  const hasWebRTC = typeof window !== 'undefined' && window.RTCPeerConnection !== undefined;
   const testVideo =
     typeof document !== 'undefined' ? document.createElement('video') : null;
   const hasCaptureStream = Boolean(
@@ -9,7 +9,7 @@ export function checkBrowserStreamingSupport() {
   );
   const hasMediaDevices =
     typeof navigator !== 'undefined' &&
-    Boolean(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+    Boolean(navigator.mediaDevices?.getUserMedia);
 
   const isSecure =
     typeof window !== 'undefined'
@@ -36,7 +36,7 @@ export function captureVideoElementStream(videoElement) {
   } else if (typeof videoElement.mozCaptureStream === 'function') {
     stream = videoElement.mozCaptureStream(24);
   } else {
-    throw new Error(
+    throw new TypeError(
       'Your browser does not support video.captureStream(). Please use Google Chrome or Edge on a desktop/laptop to host.'
     );
   }

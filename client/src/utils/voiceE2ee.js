@@ -18,7 +18,7 @@ const HEADER_LENGTH = MAGIC.length + IV_LENGTH; // 16 bytes
 const encoder = new TextEncoder();
 
 function base64UrlToBytes(str) {
-  const normalized = str.replace(/-/g, '+').replace(/_/g, '/');
+  const normalized = str.replaceAll('-', '+').replaceAll('_', '/');
   const padLen = (4 - (normalized.length % 4)) % 4;
   const padded = normalized + '='.repeat(padLen);
   const binary =
@@ -27,7 +27,7 @@ function base64UrlToBytes(str) {
       : Buffer.from(padded, 'base64').toString('binary');
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) {
-    bytes[i] = binary.charCodeAt(i);
+    bytes[i] = binary.codePointAt(i);
   }
   return bytes;
 }
@@ -35,8 +35,7 @@ function base64UrlToBytes(str) {
 export function isVoiceE2eeCryptoAvailable() {
   return Boolean(
     typeof globalThis !== 'undefined' &&
-      globalThis.crypto &&
-      globalThis.crypto.subtle &&
+      globalThis.crypto?.subtle &&
       typeof globalThis.crypto.getRandomValues === 'function'
   );
 }

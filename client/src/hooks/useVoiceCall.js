@@ -280,7 +280,7 @@ export function useVoiceCall({
   const startVoiceCall = useCallback(async () => {
     setVoiceError('');
 
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    if (!navigator.mediaDevices?.getUserMedia) {
       setVoiceError(
         'Microphone access requires HTTPS (or localhost) and a modern browser.'
       );

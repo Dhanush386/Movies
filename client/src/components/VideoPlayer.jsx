@@ -32,6 +32,114 @@ const STATUS_BADGE_MAP = {
   [STREAM_STATUS.FAILED]: { label: 'Connection failed', color: 'bg-red-500/20 text-red-300' },
 };
 
+function getOuterWrapperClass(isFullscreen, showFsControls, theater3D) {
+  if (isFullscreen) {
+    const cursorClass = showFsControls ? '' : 'cursor-none';
+    return `relative flex h-screen w-screen flex-col overflow-hidden bg-black ${cursorClass}`;
+  }
+  if (theater3D) {
+    return 'theater-stage-3d relative flex flex-col rounded-2xl';
+  }
+  return 'flex flex-col overflow-hidden rounded-2xl border border-cinema-border bg-black shadow-cinema';
+}
+
+function getInnerFrameClass(isFullscreen, theater3D) {
+  if (isFullscreen) {
+    return 'flex h-full w-full flex-col overflow-hidden bg-black';
+  }
+  if (theater3D) {
+    return 'theater-screen-3d flex flex-col overflow-hidden rounded-2xl border border-white/15 bg-black';
+  }
+  return 'flex flex-col overflow-hidden rounded-2xl border border-cinema-border bg-black shadow-cinema';
+}
+
+function getControlsBarClass(isFullscreen, showFsControls) {
+  if (!isFullscreen) {
+    return 'border-t border-cinema-border/70 bg-cinema-surface/95 px-3 py-3 sm:px-4';
+  }
+  const visibilityClass = showFsControls
+    ? 'opacity-100 pointer-events-auto'
+    : 'opacity-0 pointer-events-none';
+  return `absolute inset-x-0 bottom-0 z-30 bg-gradient-to-t from-black/95 via-black/75 to-transparent px-4 pt-8 pb-4 transition-opacity duration-300 ${visibilityClass}`;
+}
+
+function formatResolutionSuffix(streamStats, isHost, videoRes) {
+  if (streamStats?.height) return ` • ${streamStats.height}p`;
+  if (!isHost && videoRes) return ` • ${videoRes}`;
+  return '';
+}
+
+async function toggleFullscreenMode(container, video) {
+  try {
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+      if (document.exitFullscreen) await document.exitFullscreen();
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      return;
+    }
+
+    if (container?.requestFullscreen) {
+      await container.requestFullscreen();
+      if (screen.orientation?.lock) {
+        screen.orientation.lock('landscape').catch(() => {});
+      }
+    } else if (container?.webkitRequestFullscreen) {
+      container.webkitRequestFullscreen();
+    } else if (video?.webkitEnterFullscreen) {
+      video.webkitEnterFullscreen();
+    }
+  } catch {
+    if (video?.webkitEnterFullscreen) {
+      try {
+        video.webkitEnterFullscreen();
+      } catch {
+        // Ignore
+      }
+    }
+  }
+}
+
+function usePlayerKeyboardShortcuts({
+  canControl,
+  duration,
+  hasRemoteStream,
+  objectUrl,
+  playback,
+}) {
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target;
+      const tag = target?.tagName?.toUpperCase();
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+
+      if (e.key === 'ArrowRight' && canControl && duration > 0) {
+        e.preventDefault();
+        playback.seekBy(10);
+      } else if (e.key === 'ArrowLeft' && canControl && duration > 0) {
+        e.preventDefault();
+        playback.seekBy(-10);
+      } else if (
+        (e.key === ' ' || e.code === 'Space') &&
+        canControl &&
+        (objectUrl || hasRemoteStream)
+      ) {
+        e.preventDefault();
+        playback.togglePlay();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [canControl, duration, hasRemoteStream, objectUrl, playback]);
+}
+
 export function VideoPlayer({
   role,
   movieTitle,
@@ -90,39 +198,13 @@ export function VideoPlayer({
     }
   }, [playback.isPlaying]);
 
-  // Keyboard shortcuts: Right Arrow (+10s), Left Arrow (-10s), Space (Play/Pause)
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const target = e.target;
-      const tag = target?.tagName?.toUpperCase();
-      if (
-        tag === 'INPUT' ||
-        tag === 'TEXTAREA' ||
-        tag === 'SELECT' ||
-        target?.isContentEditable
-      ) {
-        return;
-      }
-
-      if (e.key === 'ArrowRight') {
-        if (!canControl || duration <= 0) return;
-        e.preventDefault();
-        playback.seekBy(10);
-      } else if (e.key === 'ArrowLeft') {
-        if (!canControl || duration <= 0) return;
-        e.preventDefault();
-        playback.seekBy(-10);
-      } else if (e.key === ' ' || e.code === 'Space') {
-        if (!canControl || (!objectUrl && !hasRemoteStream)) return;
-        e.preventDefault();
-        playback.togglePlay();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [canControl, duration, hasRemoteStream, objectUrl, playback]);
+  usePlayerKeyboardShortcuts({
+    canControl,
+    duration,
+    hasRemoteStream,
+    objectUrl,
+    playback,
+  });
 
   const scheduleHideControls = (delayMs = 1500) => {
     if (hideControlsTimerRef.current) {
@@ -142,13 +224,13 @@ export function VideoPlayer({
       setIsFullscreen(active);
       if (active) {
         scheduleHideControls();
-      } else {
-        if (hideControlsTimerRef.current) {
-          clearTimeout(hideControlsTimerRef.current);
-        }
-        setShowFsControls(true);
-        setFillScreen(false);
+        return;
       }
+      if (hideControlsTimerRef.current) {
+        clearTimeout(hideControlsTimerRef.current);
+      }
+      setShowFsControls(true);
+      setFillScreen(false);
     };
     document.addEventListener('fullscreenchange', handleFsChange);
     document.addEventListener('webkitfullscreenchange', handleFsChange);
@@ -216,7 +298,6 @@ export function VideoPlayer({
       setAutoplayBlocked(false);
       playback.requestSync();
     } catch {
-      // Fallback: play muted if browser strictly blocks unmuted audio, then show tap-to-unmute
       try {
         video.muted = true;
         await video.play();
@@ -229,88 +310,52 @@ export function VideoPlayer({
     }
   };
 
-  const handleFullscreenToggle = async () => {
-    const container = containerRef.current;
-    const video = activeVideoRef.current;
+  const handleFullscreenToggle = () => {
+    void toggleFullscreenMode(containerRef.current, activeVideoRef.current);
+  };
 
-    try {
-      if (document.fullscreenElement || document.webkitFullscreenElement) {
-        if (document.exitFullscreen) await document.exitFullscreen();
-        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
-        return;
+  const handleViewportToggle = () => {
+    if (!isFullscreen) return;
+    if (showFsControls) {
+      if (hideControlsTimerRef.current) {
+        clearTimeout(hideControlsTimerRef.current);
       }
-
-      if (container?.requestFullscreen) {
-        await container.requestFullscreen();
-        if (screen.orientation?.lock) {
-          screen.orientation.lock('landscape').catch(() => {});
-        }
-      } else if (container?.webkitRequestFullscreen) {
-        container.webkitRequestFullscreen();
-      } else if (video?.webkitEnterFullscreen) {
-        // iOS Safari native fullscreen fallback on video element
-        video.webkitEnterFullscreen();
-      }
-    } catch {
-      if (video?.webkitEnterFullscreen) {
-        try {
-          video.webkitEnterFullscreen();
-        } catch {
-          // Ignore
-        }
-      }
+      setShowFsControls(false);
+    } else {
+      scheduleHideControls();
     }
   };
 
   const badge = STATUS_BADGE_MAP[streamStatus] || STATUS_BADGE_MAP[STREAM_STATUS.IDLE];
   const progressPct =
     duration > 0 ? Math.min(100, Math.max(0, (playback.displayTime / duration) * 100)) : 0;
+  const videoFitClass = isFullscreen && fillScreen ? 'object-cover' : 'object-contain';
 
   return (
     <div
       ref={containerRef}
       onMouseMove={() => isFullscreen && scheduleHideControls()}
       onTouchStart={() => isFullscreen && scheduleHideControls()}
-      className={
-        isFullscreen
-          ? `relative flex h-screen w-screen flex-col overflow-hidden bg-black ${
-              showFsControls ? '' : 'cursor-none'
-            }`
-          : theater3D
-          ? 'theater-stage-3d relative flex flex-col rounded-2xl'
-          : 'flex flex-col overflow-hidden rounded-2xl border border-cinema-border bg-black shadow-cinema'
-      }
+      className={getOuterWrapperClass(isFullscreen, showFsControls, theater3D)}
     >
       {!isFullscreen && theater3D && (
         <TheaterStage3D videoRef={activeVideoRef} isPlaying={playback.isPlaying} />
       )}
-      <div
-        className={
-          isFullscreen
-            ? 'flex h-full w-full flex-col overflow-hidden bg-black'
-            : theater3D
-            ? 'theater-screen-3d flex flex-col overflow-hidden rounded-2xl border border-white/15 bg-black'
-            : 'flex flex-col overflow-hidden rounded-2xl border border-cinema-border bg-black shadow-cinema'
-        }
-      >
+      <div className={getInnerFrameClass(isFullscreen, theater3D)}>
       {/* Video Viewport */}
       <div
-        onClick={() => {
-          if (isFullscreen) {
-            if (showFsControls) {
-              if (hideControlsTimerRef.current) {
-                clearTimeout(hideControlsTimerRef.current);
-              }
-              setShowFsControls(false);
-            } else {
-              scheduleHideControls();
-            }
-          }
-        }}
         className={`relative w-full bg-black flex items-center justify-center overflow-hidden ${
           isFullscreen ? 'h-full flex-1' : 'aspect-video'
         }`}
       >
+        {isFullscreen && (
+          <button
+            type="button"
+            aria-label="Toggle player controls"
+            onClick={handleViewportToggle}
+            className="absolute inset-0 z-10 cursor-inherit border-0 bg-transparent p-0"
+          />
+        )}
         {isHost ? (
           <video
             ref={hostVideoRef}
@@ -338,10 +383,10 @@ export function VideoPlayer({
               playback.onHostNativePause?.();
             }}
             onEnded={onEnded}
-            className={`h-full w-full ${
-              isFullscreen && fillScreen ? 'object-cover' : 'object-contain'
-            }`}
-          />
+            className={`h-full w-full ${videoFitClass}`}
+          >
+            <track kind="captions" />
+          </video>
         ) : (
           <video
             ref={guestVideoRef}
@@ -368,15 +413,15 @@ export function VideoPlayer({
               stopBuffering();
               setAutoplayBlocked(false);
             }}
-            className={`h-full w-full ${
-              isFullscreen && fillScreen ? 'object-cover' : 'object-contain'
-            }`}
-          />
+            className={`h-full w-full ${videoFitClass}`}
+          >
+            <track kind="captions" />
+          </video>
         )}
 
         {/* Top-left Stream Status Badge */}
         <div
-          className={`pointer-events-none absolute left-3 top-3 flex items-center gap-2 transition-opacity duration-300 ${
+          className={`pointer-events-none absolute left-3 top-3 z-20 flex items-center gap-2 transition-opacity duration-300 ${
             isFullscreen && !showFsControls ? 'opacity-0' : 'opacity-100'
           }`}
         >
@@ -385,11 +430,7 @@ export function VideoPlayer({
           >
             <span className="h-1.5 w-1.5 rounded-full bg-current" />
             {badge.label}
-            {streamStats?.height
-              ? ` • ${streamStats.height}p`
-              : !isHost && videoRes
-              ? ` • ${videoRes}`
-              : ''}
+            {formatResolutionSuffix(streamStats, isHost, videoRes)}
             {streamStats?.kbps !== null && streamStats?.kbps !== undefined
               ? ` • ${(streamStats.kbps / 1000).toFixed(1)} Mbps`
               : ''}
@@ -512,19 +553,10 @@ export function VideoPlayer({
 
       {/* Player Controls Bar */}
       <div
-        onClick={(e) => {
-          e.stopPropagation();
+        onPointerDown={() => {
           if (isFullscreen) scheduleHideControls();
         }}
-        className={
-          isFullscreen
-            ? `absolute inset-x-0 bottom-0 z-30 bg-gradient-to-t from-black/95 via-black/75 to-transparent px-4 pt-8 pb-4 transition-opacity duration-300 ${
-                showFsControls
-                  ? 'opacity-100 pointer-events-auto'
-                  : 'opacity-0 pointer-events-none'
-              }`
-            : 'border-t border-cinema-border/70 bg-cinema-surface/95 px-3 py-3 sm:px-4'
-        }
+        className={getControlsBarClass(isFullscreen, showFsControls)}
       >
         {/* Title & Sync Info */}
         <div className="mb-2 flex items-center justify-between gap-2">

@@ -160,7 +160,14 @@ function demo(panel, script, end) {
   if (reduced()) end();
   else {
     end();   // the finished picture first, so a panel that is off screen, paused or never seen is never empty
-    (async () => { while (alive) { await wait(600); await script(api); } })();
+    (async () => {
+      for (;;) {
+        if (!alive) break;
+        await wait(600);
+        if (!alive) break;
+        await script(api);
+      }
+    })();
   }
   return { destroy() { alive = false; io.disconnect(); ptr.remove(); ring.remove(); } };
 }

@@ -80,11 +80,19 @@ export function LoginPage() {
     }
   };
 
+  const isValidEmail = (val) => {
+    if (val.length > 254 || /\s/.test(val)) return false;
+    const at = val.indexOf('@');
+    if (at <= 0 || at !== val.lastIndexOf('@')) return false;
+    const domain = val.slice(at + 1);
+    const dot = domain.indexOf('.');
+    return dot > 0 && dot < domain.length - 1;
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     const trimmedEmail = email.trim();
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(trimmedEmail)) {
+    if (!isValidEmail(trimmedEmail)) {
       setError('Please enter a valid email address.');
       return;
     }
@@ -222,14 +230,13 @@ export function LoginPage() {
               </div>
 
               {!authEnabled && (
-                <div
-                  role="status"
-                  className="mb-4 rounded-xl border border-amber-600/25 bg-amber-50 p-3 text-xs text-amber-900"
+                <output
+                  className="mb-4 block rounded-xl border border-amber-600/25 bg-amber-50 p-3 text-xs text-amber-900"
                 >
                   Running in local mode without Supabase Auth keys. Add{' '}
                   <code className="font-mono">VITE_SUPABASE_URL</code> and{' '}
                   <code className="font-mono">VITE_SUPABASE_ANON_KEY</code> to enable account login.
-                </div>
+                </output>
               )}
 
               <form onSubmit={handleSubmit} className="space-y-4">
@@ -298,13 +305,12 @@ export function LoginPage() {
                 </div>
 
                 {notice && (
-                  <div
-                    role="status"
+                  <output
                     className="flex items-start gap-2.5 rounded-xl border border-emerald-600/25 bg-emerald-50 p-3.5 text-xs sm:text-sm text-emerald-900"
                   >
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
                     <span>{notice}</span>
-                  </div>
+                  </output>
                 )}
 
                 {error && (
@@ -327,10 +333,8 @@ export function LoginPage() {
                       <Loader2 className="h-4 w-4 animate-spin" />
                       {mode === 'signin' ? 'Signing In...' : 'Creating Account...'}
                     </>
-                  ) : mode === 'signin' ? (
-                    'Sign In'
                   ) : (
-                    'Create Free Account'
+                    <span>{mode === 'signin' ? 'Sign In' : 'Create Free Account'}</span>
                   )}
                 </button>
               </form>

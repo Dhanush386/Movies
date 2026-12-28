@@ -266,3 +266,13 @@ input[type='range'].cinema-range::-webkit-slider-thumb {
 input[type='range'].cinema-range:hover::-webkit-slider-thumb {
   transform: scale(1.15);
 }
+
+@media (prefers-reduced-motion: reduce) {
+  input[type='range'].cinema-range::-webkit-slider-thumb {
+    transition: none;
+  }
+
+  input[type='range'].cinema-range:hover::-webkit-slider-thumb {
+    transform: none;
+  }
+}

@@ -22,8 +22,7 @@ function boostVideoSdpBitrate(sdp, qualityKey) {
   let inVideo = false;
   let addedBandwidth = false;
 
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i];
+  for (const line of lines) {
     if (line.startsWith('m=video ')) {
       inVideo = true;
       addedBandwidth = false;
@@ -35,8 +34,7 @@ function boostVideoSdpBitrate(sdp, qualityKey) {
     }
 
     if (inVideo && !addedBandwidth && line.startsWith('c=')) {
-      out.push(line);
-      out.push(`b=AS:${maxKbps}`);
+      out.push(line, `b=AS:${maxKbps}`);
       addedBandwidth = true;
       continue;
     }
@@ -100,7 +98,7 @@ async function applyVideoBitrateCap(pc, qualityKey) {
   const maxBitrate = QUALITY_BITRATE_MAP[qualityKey] ?? null;
   const videoSenders = pc
     .getSenders()
-    .filter((sender) => sender.track && sender.track.kind === 'video');
+    .filter((sender) => sender.track?.kind === 'video');
 
   for (const sender of videoSenders) {
     try {
@@ -127,6 +125,70 @@ async function applyVideoBitrateCap(pc, qualityKey) {
   }
 }
 
+function getInitialStreamStatus(role, remoteMovieReady) {
+  if (role === ROLES.HOST) return STREAM_STATUS.IDLE;
+  return remoteMovieReady ? STREAM_STATUS.CONNECTING : STREAM_STATUS.WAITING_FOR_HOST;
+}
+
+function extractStatsFromReport(report, role) {
+  let bytes = 0;
+  let ts = 0;
+  let width = 0;
+  let height = 0;
+  let route = '';
+  let activePairId = null;
+
+  report.forEach((stat) => {
+    if (stat.type === 'transport' && stat.selectedCandidatePairId) {
+      activePairId = stat.selectedCandidatePairId;
+    }
+    if (
+      (role === ROLES.HOST && stat.type === 'outbound-rtp' && stat.kind === 'video') ||
+      (role === ROLES.GUEST && stat.type === 'inbound-rtp' && stat.kind === 'video')
+    ) {
+      bytes = role === ROLES.HOST ? stat.bytesSent || 0 : stat.bytesReceived || 0;
+      ts = stat.timestamp || Date.now();
+      if (stat.frameWidth) width = stat.frameWidth;
+      if (stat.frameHeight) height = stat.frameHeight;
+    }
+  });
+
+  if (activePairId) {
+    const pair = report.get(activePairId);
+    if (pair) {
+      const localCand = report.get(pair.localCandidateId);
+      const remoteCand = report.get(pair.remoteCandidateId);
+      const isRelay =
+        localCand?.candidateType === 'relay' || remoteCand?.candidateType === 'relay';
+      route = isRelay ? 'TURN Relay' : 'Direct P2P';
+    }
+  }
+
+  return { bytes, ts, width, height, route };
+}
+
+function adaptHostBitrateIfRelay(pc, role, route, kbps) {
+  if (role !== ROLES.HOST || route !== 'TURN Relay' || kbps === null || kbps <= 0 || kbps >= 900) {
+    return;
+  }
+  for (const sender of pc.getSenders()) {
+    if (sender.track?.kind !== 'video') continue;
+    try {
+      const params = sender.getParameters();
+      if (!params.encodings?.[0]) continue;
+      const targetCap = Math.max(450_000, Math.round(kbps * 1000 * 0.95));
+      if (!params.encodings[0].maxBitrate || params.encodings[0].maxBitrate > targetCap * 1.35) {
+        params.encodings[0].maxBitrate = targetCap;
+        params.encodings[0].scaleResolutionDownBy = kbps < 550 ? 1.5 : 1.0;
+        params.degradationPreference = 'balanced';
+        void sender.setParameters(params).catch(() => {});
+      }
+    } catch {
+      // Ignore
+    }
+  }
+}
+
 export function useWebRtcStream({
   socket,
   roomCode,
@@ -142,12 +204,8 @@ export function useWebRtcStream({
   getCaptureStream,
   guestVideoRef,
 }) {
-  const [streamStatus, setStreamStatus] = useState(
-    role === ROLES.HOST
-      ? STREAM_STATUS.IDLE
-      : remoteMovieReady
-      ? STREAM_STATUS.CONNECTING
-      : STREAM_STATUS.WAITING_FOR_HOST
+  const [streamStatus, setStreamStatus] = useState(() =>
+    getInitialStreamStatus(role, remoteMovieReady)
   );
   const [streamError, setStreamError] = useState('');
   const [hasRemoteStream, setHasRemoteStream] = useState(false);
@@ -269,7 +327,7 @@ export function useWebRtcStream({
           // Ignore browsers that disallow receiver buffer hints
         }
 
-        let stream = event.streams && event.streams[0];
+        let stream = event.streams?.[0];
         if (!stream) {
           if (!remoteStreamRef.current) {
             remoteStreamRef.current = new MediaStream();
@@ -296,6 +354,27 @@ export function useWebRtcStream({
         reportStreamState(STREAM_STATUS.STREAMING);
       };
 
+      const applyStatus = (nextStatus) => {
+        entry.status = nextStatus;
+        if (role === ROLES.HOST) {
+          syncAggregateHostStatus();
+        } else {
+          reportStreamState(nextStatus);
+        }
+      };
+
+      const scheduleIceRestart = () => {
+        if (role !== ROLES.HOST || entry.reconnectTimer) return;
+        entry.reconnectTimer = setTimeout(() => {
+          if (
+            peersRef.current.get(peerId)?.pc === pc &&
+            pc.iceConnectionState === 'disconnected'
+          ) {
+            void startOfferToGuest(peerId, { iceRestart: true });
+          }
+        }, 3500);
+      };
+
       const handleStateChange = () => {
         const state = pc.connectionState || pc.iceConnectionState;
         if (state === 'connected' || state === 'completed') {
@@ -303,40 +382,16 @@ export function useWebRtcStream({
             clearTimeout(entry.reconnectTimer);
             entry.reconnectTimer = null;
           }
-          entry.status = STREAM_STATUS.STREAMING;
           setStreamError('');
-          if (role === ROLES.HOST) {
-            syncAggregateHostStatus();
-          } else {
-            reportStreamState(STREAM_STATUS.STREAMING);
-          }
+          applyStatus(STREAM_STATUS.STREAMING);
         } else if (state === 'disconnected') {
-          entry.status = STREAM_STATUS.RECONNECTING;
-          if (role === ROLES.HOST) {
-            syncAggregateHostStatus();
-            if (!entry.reconnectTimer) {
-              entry.reconnectTimer = setTimeout(() => {
-                if (
-                  peersRef.current.get(peerId)?.pc === pc &&
-                  pc.iceConnectionState === 'disconnected'
-                ) {
-                  startOfferToGuest(peerId, { iceRestart: true });
-                }
-              }, 3500);
-            }
-          } else {
-            reportStreamState(STREAM_STATUS.RECONNECTING);
-          }
+          applyStatus(STREAM_STATUS.RECONNECTING);
+          scheduleIceRestart();
         } else if (state === 'failed') {
-          entry.status = STREAM_STATUS.FAILED;
           setStreamError(
             'Peer-to-peer connection failed. A TURN relay server may be required for strict mobile networks.'
           );
-          if (role === ROLES.HOST) {
-            syncAggregateHostStatus();
-          } else {
-            reportStreamState(STREAM_STATUS.FAILED);
-          }
+          applyStatus(STREAM_STATUS.FAILED);
         }
       };
 
@@ -489,7 +544,7 @@ export function useWebRtcStream({
   useEffect(() => {
     if (role !== ROLES.HOST) return;
     for (const entry of peersRef.current.values()) {
-      applyVideoBitrateCap(entry.pc, streamQuality);
+      void applyVideoBitrateCap(entry.pc, streamQuality);
     }
   }, [role, streamQuality]);
 
@@ -645,44 +700,12 @@ export function useWebRtcStream({
 
     const timer = setInterval(async () => {
       const firstEntry = Array.from(peersRef.current.values())[0];
-      if (!firstEntry?.pc || firstEntry.pc.connectionState !== 'connected') {
+      if (firstEntry?.pc?.connectionState !== 'connected') {
         return;
       }
       try {
         const report = await firstEntry.pc.getStats();
-        let bytes = 0;
-        let ts = 0;
-        let width = 0;
-        let height = 0;
-        let route = '';
-        let activePairId = null;
-
-        report.forEach((stat) => {
-          if (stat.type === 'transport' && stat.selectedCandidatePairId) {
-            activePairId = stat.selectedCandidatePairId;
-          }
-          if (
-            (role === ROLES.HOST && stat.type === 'outbound-rtp' && stat.kind === 'video') ||
-            (role === ROLES.GUEST && stat.type === 'inbound-rtp' && stat.kind === 'video')
-          ) {
-            bytes = role === ROLES.HOST ? stat.bytesSent || 0 : stat.bytesReceived || 0;
-            ts = stat.timestamp || Date.now();
-            if (stat.frameWidth) width = stat.frameWidth;
-            if (stat.frameHeight) height = stat.frameHeight;
-          }
-        });
-
-        if (activePairId) {
-          const pair = report.get(activePairId);
-          if (pair) {
-            const localCand = report.get(pair.localCandidateId);
-            const remoteCand = report.get(pair.remoteCandidateId);
-            const isRelay =
-              localCand?.candidateType === 'relay' ||
-              remoteCand?.candidateType === 'relay';
-            route = isRelay ? 'TURN Relay' : 'Direct P2P';
-          }
-        }
+        const { bytes, ts, width, height, route } = extractStatsFromReport(report, role);
 
         let kbps = null;
         if (lastTs > 0 && ts > lastTs && bytes >= lastBytes) {
@@ -691,31 +714,7 @@ export function useWebRtcStream({
         lastBytes = bytes;
         lastTs = ts;
 
-        // Auto-adapt Host encoder on slow TURN relays (< 900 kbps) to prevent packet stalls & buffering
-        if (role === ROLES.HOST && route === 'TURN Relay' && kbps !== null && kbps > 0 && kbps < 900) {
-          for (const sender of firstEntry.pc.getSenders()) {
-            if (sender.track?.kind === 'video') {
-              try {
-                const params = sender.getParameters();
-                if (params.encodings?.[0]) {
-                  const targetCap = Math.max(450_000, Math.round(kbps * 1000 * 0.95));
-                  if (
-                    !params.encodings[0].maxBitrate ||
-                    params.encodings[0].maxBitrate > targetCap * 1.35
-                  ) {
-                    params.encodings[0].maxBitrate = targetCap;
-                    params.encodings[0].scaleResolutionDownBy = kbps < 550 ? 1.5 : 1.0;
-                    params.degradationPreference = 'balanced';
-                    sender.setParameters(params).catch(() => {});
-                  }
-                }
-              } catch {
-                // Ignore
-              }
-            }
-          }
-        }
-
+        adaptHostBitrateIfRelay(firstEntry.pc, role, route, kbps);
         setStreamStats({ width, height, kbps, route });
       } catch {
         // Ignore getStats errors during teardown

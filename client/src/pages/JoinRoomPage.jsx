@@ -160,7 +160,6 @@ export function JoinRoomPage() {
                     if (error && !roomPreview?.exists) setError('');
                   }}
                   placeholder="e.g. Sam"
-                  autoFocus={!urlCode}
                   className="w-full rounded-xl border border-black/15 bg-white px-4 py-3 text-base text-[#0b0c0e] placeholder-[#5d6470]/60 focus:border-[#1f2de6] focus:outline-none focus:ring-2 focus:ring-[#1f2de6]/20"
                 />
               </div>

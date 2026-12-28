@@ -135,11 +135,11 @@ export function UpgradeModal({ open, onClose }) {
   };
 
   return (
-    <div
-      role="dialog"
+    <dialog
+      open
       aria-modal="true"
       aria-labelledby="upgrade-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 m-0 flex h-full w-full max-w-none max-h-none items-center justify-center border-0 bg-black/70 p-4 backdrop-blur-sm"
     >
       <div className="glass-card relative w-full max-w-2xl p-6 sm:p-8 max-h-[90vh] overflow-y-auto">
         <button
@@ -247,15 +247,14 @@ export function UpgradeModal({ open, onClose }) {
         )}
 
         {success && (
-          <div
-            role="status"
+          <output
             className="mt-4 flex items-start gap-2.5 rounded-xl border border-emerald-600/25 bg-emerald-50 p-3.5 text-xs sm:text-sm text-emerald-900"
           >
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
             <span>{success}</span>
-          </div>
+          </output>
         )}
       </div>
-    </div>
+    </dialog>
   );
 }

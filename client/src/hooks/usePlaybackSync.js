@@ -1,11 +1,66 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ROLES, SOCKET_EVENTS } from '@shared/events';
 
+let fallbackCmdSeq = 0;
+
 function makeCommandId() {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) {
     return crypto.randomUUID();
   }
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  fallbackCmdSeq += 1;
+  return `${Date.now()}-${fallbackCmdSeq}`;
+}
+
+const COMMAND_VERBS = {
+  play: 'resumed playback',
+  pause: 'paused',
+  seek: 'seeked',
+  rate: 'changed speed',
+};
+
+function getActorBanner(playbackState, isNewCommand) {
+  if (!isNewCommand || !playbackState.lastActorName || playbackState.lastCommand === 'init') {
+    return '';
+  }
+  const verb = COMMAND_VERBS[playbackState.lastCommand];
+  return verb ? `${playbackState.lastActorName} ${verb}` : '';
+}
+
+function syncHostVideoElement(
+  video,
+  playbackState,
+  isNewCommand,
+  isApplyingRemoteRef,
+  remoteGuardTimerRef
+) {
+  isApplyingRemoteRef.current = true;
+  if (remoteGuardTimerRef.current) {
+    clearTimeout(remoteGuardTimerRef.current);
+  }
+
+  const targetTime = playbackState.currentTime || 0;
+  const drift = Math.abs((video.currentTime || 0) - targetTime);
+  if ((isNewCommand && playbackState.lastCommand === 'seek') || drift > 1.5) {
+    try {
+      video.currentTime = targetTime;
+    } catch {
+      // Ignore seek before metadata ready
+    }
+  }
+
+  if (playbackState.playbackRate && video.playbackRate !== playbackState.playbackRate) {
+    video.playbackRate = playbackState.playbackRate;
+  }
+
+  if (playbackState.isPlaying && video.paused) {
+    video.play().catch(() => {});
+  } else if (!playbackState.isPlaying && !video.paused) {
+    video.pause();
+  }
+
+  remoteGuardTimerRef.current = setTimeout(() => {
+    isApplyingRemoteRef.current = false;
+  }, 450);
 }
 
 export function usePlaybackSync({
@@ -65,49 +120,19 @@ export function usePlaybackSync({
     setPlaybackRate(playbackState.playbackRate || 1);
     setDisplayTime(playbackState.currentTime || 0);
 
-    if (isNewCommand && playbackState.lastActorName && playbackState.lastCommand !== 'init') {
-      const verbMap = {
-        play: 'resumed playback',
-        pause: 'paused',
-        seek: 'seeked',
-        rate: 'changed speed',
-      };
-      const verb = verbMap[playbackState.lastCommand];
-      if (verb) {
-        setLastActorBanner(`${playbackState.lastActorName} ${verb}`);
-      }
+    const banner = getActorBanner(playbackState, isNewCommand);
+    if (banner) {
+      setLastActorBanner(banner);
     }
 
     if (role === ROLES.HOST && hostVideoRef.current) {
-      const video = hostVideoRef.current;
-
-      isApplyingRemoteRef.current = true;
-      if (remoteGuardTimerRef.current) {
-        clearTimeout(remoteGuardTimerRef.current);
-      }
-
-      const drift = Math.abs((video.currentTime || 0) - (playbackState.currentTime || 0));
-      if ((isNewCommand && playbackState.lastCommand === 'seek') || drift > 1.5) {
-        try {
-          video.currentTime = playbackState.currentTime || 0;
-        } catch {
-          // Ignore seek before metadata ready
-        }
-      }
-
-      if (playbackState.playbackRate && video.playbackRate !== playbackState.playbackRate) {
-        video.playbackRate = playbackState.playbackRate;
-      }
-
-      if (playbackState.isPlaying && video.paused) {
-        video.play().catch(() => {});
-      } else if (!playbackState.isPlaying && !video.paused) {
-        video.pause();
-      }
-
-      remoteGuardTimerRef.current = setTimeout(() => {
-        isApplyingRemoteRef.current = false;
-      }, 450);
+      syncHostVideoElement(
+        hostVideoRef.current,
+        playbackState,
+        isNewCommand,
+        isApplyingRemoteRef,
+        remoteGuardTimerRef
+      );
     }
   }, [hostVideoRef, playbackState, role]);
 

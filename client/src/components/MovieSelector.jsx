@@ -169,13 +169,9 @@ export function MovieSelector({
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                {loading ? (
-                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-blue-400" />
-                ) : ready ? (
-                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
-                ) : (
-                  <Film className="h-4 w-4 shrink-0 text-zinc-400" />
-                )}
+                {loading && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-blue-400" />}
+                {!loading && ready && <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />}
+                {!loading && !ready && <Film className="h-4 w-4 shrink-0 text-zinc-400" />}
                 <span className="truncate text-sm font-semibold text-white" title={movieTitle}>
                   {movieTitle}
                 </span>
@@ -251,7 +247,7 @@ export function MovieSelector({
                         checked={autoPlayNext}
                         onChange={(e) => onToggleAutoPlayNext(e.target.checked)}
                         className="h-3.5 w-3.5 rounded accent-[#1f2de6]"
-                      />
+                      />{' '}
                       Auto-play next
                     </label>
                   )}

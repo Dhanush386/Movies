@@ -27,6 +27,32 @@ import { useAuth } from '../context/AuthContext';
 import { isSupabaseClientConfigured } from '../services/supabaseAdapter';
 import { buildInviteUrlWithKey } from '../utils/chatCrypto';
 
+function findLatestPeerMessageTs(chatMessages, participantId) {
+  for (let i = chatMessages.length - 1; i >= 0; i -= 1) {
+    if (chatMessages[i].senderId !== participantId) {
+      return chatMessages[i].timestamp || 0;
+    }
+  }
+  return 0;
+}
+
+function useIsDesktop(minWidthPx = 1024) {
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= minWidthPx : true
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+    const mq = window.matchMedia(`(min-width: ${minWidthPx}px)`);
+    const update = () => setIsDesktop(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, [minWidthPx]);
+
+  return isDesktop;
+}
+
 function RemoteVoiceAudio({ stream }) {
   const audioRef = useRef(null);
 
@@ -37,7 +63,11 @@ function RemoteVoiceAudio({ stream }) {
     el.play().catch(() => {});
   }, [stream]);
 
-  return <audio ref={audioRef} autoPlay playsInline className="hidden" />;
+  return (
+    <audio ref={audioRef} autoPlay className="hidden">
+      <track kind="captions" />
+    </audio>
+  );
 }
 
 export function WatchRoomPage() {
@@ -71,9 +101,7 @@ export function WatchRoomPage() {
   } = useWatchParty();
 
   const [checkingSession, setCheckingSession] = useState(true);
-  const [isDesktop, setIsDesktop] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
-  );
+  const isDesktop = useIsDesktop(1024);
   const [desktopTab, setDesktopTab] = useState('chat'); // chat | participants
   const [mobileTab, setMobileTab] = useState('chat'); // chat | voice | participants
   const [copiedCode, setCopiedCode] = useState(false);
@@ -81,15 +109,6 @@ export function WatchRoomPage() {
   const [streamQuality, setStreamQuality] = useState('hd');
   const lastSeenMessageCountRef = useRef(0);
   const lastAcknowledgedPeerTsRef = useRef(0);
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
-    const mq = window.matchMedia('(min-width: 1024px)');
-    const update = () => setIsDesktop(mq.matches);
-    update();
-    mq.addEventListener('change', update);
-    return () => mq.removeEventListener('change', update);
-  }, []);
 
   const hostVideoRef = useRef(null);
   const guestVideoRef = useRef(null);
@@ -214,29 +233,28 @@ export function WatchRoomPage() {
   useEffect(() => {
     const chatVisible = isDesktop ? desktopTab === 'chat' : mobileTab === 'chat';
 
-    if (chatVisible) {
-      lastSeenMessageCountRef.current = chatMessages.length;
-      setUnreadCount(0);
-
-      if (
-        participant?.id &&
-        typeof document !== 'undefined' &&
-        document.visibilityState === 'visible'
-      ) {
-        let latestPeerTs = 0;
-        for (let i = chatMessages.length - 1; i >= 0; i -= 1) {
-          if (chatMessages[i].senderId !== participant.id) {
-            latestPeerTs = chatMessages[i].timestamp || 0;
-            break;
-          }
-        }
-        if (latestPeerTs > lastAcknowledgedPeerTsRef.current) {
-          lastAcknowledgedPeerTsRef.current = latestPeerTs;
-          markChatSeen(latestPeerTs);
-        }
+    if (!chatVisible) {
+      if (chatMessages.length > lastSeenMessageCountRef.current) {
+        setUnreadCount(chatMessages.length - lastSeenMessageCountRef.current);
       }
-    } else if (chatMessages.length > lastSeenMessageCountRef.current) {
-      setUnreadCount(chatMessages.length - lastSeenMessageCountRef.current);
+      return;
+    }
+
+    lastSeenMessageCountRef.current = chatMessages.length;
+    setUnreadCount(0);
+
+    if (
+      !participant?.id ||
+      typeof document === 'undefined' ||
+      document.visibilityState !== 'visible'
+    ) {
+      return;
+    }
+
+    const latestPeerTs = findLatestPeerMessageTs(chatMessages, participant.id);
+    if (latestPeerTs > lastAcknowledgedPeerTsRef.current) {
+      lastAcknowledgedPeerTsRef.current = latestPeerTs;
+      markChatSeen(latestPeerTs);
     }
   }, [
     chatMessages,
@@ -252,20 +270,16 @@ export function WatchRoomPage() {
     const onVisibilityForSeen = () => {
       const chatVisible = isDesktop ? desktopTab === 'chat' : mobileTab === 'chat';
       if (
-        document.visibilityState === 'visible' &&
-        chatVisible &&
-        participant?.id
+        document.visibilityState !== 'visible' ||
+        !chatVisible ||
+        !participant?.id
       ) {
-        for (let i = chatMessages.length - 1; i >= 0; i -= 1) {
-          if (chatMessages[i].senderId !== participant.id) {
-            const ts = chatMessages[i].timestamp || 0;
-            if (ts > lastAcknowledgedPeerTsRef.current) {
-              lastAcknowledgedPeerTsRef.current = ts;
-              markChatSeen(ts);
-            }
-            break;
-          }
-        }
+        return;
+      }
+      const ts = findLatestPeerMessageTs(chatMessages, participant.id);
+      if (ts > lastAcknowledgedPeerTsRef.current) {
+        lastAcknowledgedPeerTsRef.current = ts;
+        markChatSeen(ts);
       }
     };
     document.addEventListener('visibilitychange', onVisibilityForSeen);
@@ -497,12 +511,11 @@ export function WatchRoomPage() {
           />
 
           {upNextNotice && (
-            <div
-              role="status"
-              className="rounded-xl border border-blue-500/30 bg-[#1f2de6]/15 px-3.5 py-2 text-xs font-medium text-blue-200"
+            <output
+              className="block rounded-xl border border-blue-500/30 bg-[#1f2de6]/15 px-3.5 py-2 text-xs font-medium text-blue-200"
             >
               {upNextNotice}
-            </div>
+            </output>
           )}
 
           {isHost && (

@@ -18,8 +18,7 @@ const decoder = new TextDecoder();
 export function isWebCryptoAvailable() {
   return Boolean(
     typeof globalThis !== 'undefined' &&
-      globalThis.crypto &&
-      globalThis.crypto.subtle &&
+      globalThis.crypto?.subtle &&
       typeof globalThis.crypto.getRandomValues === 'function'
   );
 }
@@ -30,18 +29,22 @@ export function isEncryptedEnvelope(text) {
 
 function bytesToBase64Url(bytes) {
   let binary = '';
-  for (let i = 0; i < bytes.length; i += 1) {
-    binary += String.fromCharCode(bytes[i]);
+  for (const byte of bytes) {
+    binary += String.fromCodePoint(byte);
   }
   const base64 =
     typeof btoa === 'function'
       ? btoa(binary)
       : Buffer.from(binary, 'binary').toString('base64');
-  return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  let result = base64.replaceAll('+', '-').replaceAll('/', '_');
+  while (result.endsWith('=')) {
+    result = result.slice(0, -1);
+  }
+  return result;
 }
 
 function base64UrlToBytes(str) {
-  const normalized = str.replace(/-/g, '+').replace(/_/g, '/');
+  const normalized = str.replaceAll('-', '+').replaceAll('_', '/');
   const padLen = (4 - (normalized.length % 4)) % 4;
   const padded = normalized + '='.repeat(padLen);
   const binary =
@@ -50,7 +53,7 @@ function base64UrlToBytes(str) {
       : Buffer.from(padded, 'base64').toString('binary');
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) {
-    bytes[i] = binary.charCodeAt(i);
+    bytes[i] = binary.codePointAt(i);
   }
   return bytes;
 }

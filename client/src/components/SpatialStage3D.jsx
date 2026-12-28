@@ -82,14 +82,14 @@ export function SpatialStage3D({
         ctrl = await fxMod.mount(hostRef.current, effect, {
           palette,
           seed,
-          params: { ...defaultParams, ...(params || {}) },
+          params: { ...defaultParams, ...params },
         });
       } catch {
         // Fallback silently to clean base background when WebGL is unavailable
       }
     };
 
-    mountEffect();
+    void mountEffect();
 
     return () => {
       destroyed = true;

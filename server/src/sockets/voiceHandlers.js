@@ -78,9 +78,9 @@ export function registerVoiceHandlers(io, socket, roomManager, rateLimiter) {
     if (typeof ack === 'function') ack({ ok: true });
   });
 
-  socket.on(SOCKET_EVENTS.VOICE_MUTE_STATE, (payload = {}, ack) => {
+  socket.on(SOCKET_EVENTS.VOICE_MUTE_STATE, (payload, ack) => {
     const result = roomManager.updateVoiceState(socket.id, {
-      voiceMuted: Boolean(payload.muted),
+      voiceMuted: Boolean(payload?.muted),
     });
     if (result.error) {
       if (typeof ack === 'function') ack({ ok: false, error: result.error });
@@ -93,11 +93,11 @@ export function registerVoiceHandlers(io, socket, roomManager, rateLimiter) {
     if (typeof ack === 'function') ack({ ok: true });
   });
 
-  socket.on(SOCKET_EVENTS.VOICE_CALL_STATE, (payload = {}, ack) => {
-    const active = Boolean(payload.active);
+  socket.on(SOCKET_EVENTS.VOICE_CALL_STATE, (payload, ack) => {
+    const active = Boolean(payload?.active);
     const result = roomManager.updateVoiceState(socket.id, {
       voiceActive: active,
-      voiceMuted: active ? Boolean(payload.muted) : false,
+      voiceMuted: active ? Boolean(payload?.muted) : false,
     });
     if (result.error) {
       if (typeof ack === 'function') ack({ ok: false, error: result.error });

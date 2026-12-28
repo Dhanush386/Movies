@@ -16,17 +16,18 @@ function emitError(socket, ack, message, code = 'ROOM_ERROR') {
 }
 
 export function registerRoomHandlers(io, socket, roomManager, rateLimiter) {
-  socket.on(SOCKET_EVENTS.ROOM_CREATE, (payload = {}, ack) => {
+  socket.on(SOCKET_EVENTS.ROOM_CREATE, (payload, ack) => {
+    const safePayload = payload || {};
     if (!rateLimiter.allow(`create:${socket.id}`, 5, 30_000)) {
       return emitError(socket, ack, 'Too many room creation attempts. Please wait.', 'RATE_LIMITED');
     }
 
-    const nameCheck = validateDisplayName(payload.displayName);
+    const nameCheck = validateDisplayName(safePayload.displayName);
     if (!nameCheck.valid) {
       return emitError(socket, ack, nameCheck.error, 'VALIDATION_ERROR');
     }
 
-    const maxCheck = validateMaxParticipants(payload.maxParticipants);
+    const maxCheck = validateMaxParticipants(safePayload.maxParticipants);
     if (!maxCheck.valid) {
       return emitError(socket, ack, maxCheck.error, 'VALIDATION_ERROR');
     }
@@ -48,17 +49,18 @@ export function registerRoomHandlers(io, socket, roomManager, rateLimiter) {
     if (typeof ack === 'function') ack(response);
   });
 
-  socket.on(SOCKET_EVENTS.ROOM_JOIN, (payload = {}, ack) => {
+  socket.on(SOCKET_EVENTS.ROOM_JOIN, (payload, ack) => {
+    const safePayload = payload || {};
     if (!rateLimiter.allow(`join:${socket.id}`, 10, 30_000)) {
       return emitError(socket, ack, 'Too many join attempts. Please wait a moment.', 'RATE_LIMITED');
     }
 
-    const codeCheck = validateRoomCode(payload.roomCode);
+    const codeCheck = validateRoomCode(safePayload.roomCode);
     if (!codeCheck.valid) {
       return emitError(socket, ack, codeCheck.error, 'INVALID_CODE');
     }
 
-    const nameCheck = validateDisplayName(payload.displayName);
+    const nameCheck = validateDisplayName(safePayload.displayName);
     if (!nameCheck.valid) {
       return emitError(socket, ack, nameCheck.error, 'VALIDATION_ERROR');
     }
@@ -67,7 +69,7 @@ export function registerRoomHandlers(io, socket, roomManager, rateLimiter) {
       codeCheck.value,
       nameCheck.value,
       socket.id,
-      payload.participantToken || null
+      safePayload.participantToken || null
     );
 
     if (result.error) {
@@ -99,15 +101,16 @@ export function registerRoomHandlers(io, socket, roomManager, rateLimiter) {
     if (typeof ack === 'function') ack(response);
   });
 
-  socket.on(SOCKET_EVENTS.ROOM_REJOIN, (payload = {}, ack) => {
-    const codeCheck = validateRoomCode(payload.roomCode);
+  socket.on(SOCKET_EVENTS.ROOM_REJOIN, (payload, ack) => {
+    const safePayload = payload || {};
+    const codeCheck = validateRoomCode(safePayload.roomCode);
     if (!codeCheck.valid) {
       return emitError(socket, ack, codeCheck.error, 'INVALID_CODE');
     }
 
     const result = roomManager.rejoinRoom(
       codeCheck.value,
-      payload.participantToken,
+      safePayload.participantToken,
       socket.id
     );
 
@@ -135,8 +138,8 @@ export function registerRoomHandlers(io, socket, roomManager, rateLimiter) {
     if (typeof ack === 'function') ack(response);
   });
 
-  socket.on(SOCKET_EVENTS.WEBRTC_STREAM_STATE, (payload = {}, ack) => {
-    const validation = validateStreamStatePayload(payload);
+  socket.on(SOCKET_EVENTS.WEBRTC_STREAM_STATE, (payload, ack) => {
+    const validation = validateStreamStatePayload(payload || {});
     if (!validation.valid) {
       return emitError(socket, ack, validation.error, 'VALIDATION_ERROR');
     }
@@ -154,8 +157,8 @@ export function registerRoomHandlers(io, socket, roomManager, rateLimiter) {
     if (typeof ack === 'function') ack({ ok: true });
   });
 
-  socket.on(SOCKET_EVENTS.ROOM_SETTINGS_UPDATE, (payload = {}, ack) => {
-    const settingsCheck = validateRoomSettingsPayload(payload);
+  socket.on(SOCKET_EVENTS.ROOM_SETTINGS_UPDATE, (payload, ack) => {
+    const settingsCheck = validateRoomSettingsPayload(payload || {});
     if (!settingsCheck.valid) {
       return emitError(socket, ack, settingsCheck.error, 'VALIDATION_ERROR');
     }
@@ -170,7 +173,7 @@ export function registerRoomHandlers(io, socket, roomManager, rateLimiter) {
     if (typeof ack === 'function') ack({ ok: true, settings: result.settings });
   });
 
-  socket.on(SOCKET_EVENTS.ROOM_KICK, (payload = {}, ack) => {
+  socket.on(SOCKET_EVENTS.ROOM_KICK, (payload, ack) => {
     const result = roomManager.kickGuest(socket.id, payload?.targetParticipantId || null);
     if (result.error) {
       return emitError(socket, ack, result.error, 'FORBIDDEN');

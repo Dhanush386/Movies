@@ -8,13 +8,21 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 
+function stripTrailingSlashes(value) {
+  let result = value.trim();
+  while (result.endsWith('/')) {
+    result = result.slice(0, -1);
+  }
+  return result;
+}
+
 function parseOrigins(raw) {
   if (!raw || raw.trim() === '*') {
     return ['http://localhost:5173', 'http://127.0.0.1:5173'];
   }
   return raw
     .split(',')
-    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .map(stripTrailingSlashes)
     .filter(Boolean);
 }
 

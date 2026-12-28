@@ -10,8 +10,9 @@ function randomHex(byteCount = 32) {
   if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
     crypto.getRandomValues(bytes);
   } else {
+    const seed = Date.now();
     for (let i = 0; i < byteCount; i += 1) {
-      bytes[i] = Math.floor(Math.random() * 256);
+      bytes[i] = (seed + i * 37) & 0xff;
     }
   }
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
@@ -32,7 +33,7 @@ async function sha256Hex(input) {
   let h1 = 0x811c9dc5;
   let h2 = 0x9e3779b9;
   for (let i = 0; i < input.length; i += 1) {
-    const ch = input.charCodeAt(i);
+    const ch = input.codePointAt(i);
     h1 = Math.imul(h1 ^ ch, 0x01000193) >>> 0;
     h2 = Math.imul(h2 ^ ch, 0x85ebca6b) >>> 0;
   }
@@ -150,30 +151,26 @@ function getWebGlRenderer() {
   }
 }
 
+function detectOsLabel(ua) {
+  if (/iPhone|iPad|iPod/i.test(ua)) return 'iPhone/iPad';
+  if (/Android/i.test(ua)) return 'Android';
+  if (/Windows/i.test(ua)) return 'Windows';
+  if (/Mac/i.test(ua)) return 'Mac';
+  return 'Desktop';
+}
+
+function detectBrowserLabel(ua) {
+  if (/Edg\//i.test(ua)) return 'Edge';
+  if (/Chrome|CriOS/i.test(ua)) return 'Chrome';
+  if (/Safari/i.test(ua)) return 'Safari';
+  if (/Firefox/i.test(ua)) return 'Firefox';
+  return 'Browser';
+}
+
 export function detectDeviceLabel() {
   if (typeof navigator === 'undefined') return 'Unknown Device';
   const ua = navigator.userAgent || '';
-  const os = /iPhone|iPad|iPod/i.test(ua)
-    ? 'iPhone/iPad'
-    : /Android/i.test(ua)
-    ? 'Android'
-    : /Windows/i.test(ua)
-    ? 'Windows'
-    : /Mac/i.test(ua)
-    ? 'Mac'
-    : 'Desktop';
-
-  const browser = /Edg\//i.test(ua)
-    ? 'Edge'
-    : /Chrome|CriOS/i.test(ua)
-    ? 'Chrome'
-    : /Safari/i.test(ua)
-    ? 'Safari'
-    : /Firefox/i.test(ua)
-    ? 'Firefox'
-    : 'Browser';
-
-  return `${os} ${browser}`;
+  return `${detectOsLabel(ua)} ${detectBrowserLabel(ua)}`;
 }
 
 async function computeFingerprintHash() {

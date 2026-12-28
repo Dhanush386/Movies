@@ -1,6 +1,13 @@
 import React from 'react';
 import { AlertCircle, Mic, MicOff, PhoneCall, PhoneOff, ShieldCheck } from 'lucide-react';
 
+function getVoiceDotClass(voiceStatus, peerInVoice) {
+  if (voiceStatus === 'connected') return 'bg-emerald-400 animate-pulse';
+  if (voiceStatus === 'connecting') return 'bg-amber-400 animate-pulse';
+  if (peerInVoice) return 'bg-blue-400 animate-pulse';
+  return 'bg-zinc-600';
+}
+
 export function VoiceCallPanel({
   inCall,
   muted,
@@ -26,15 +33,7 @@ export function VoiceCallPanel({
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
           <span
-            className={`h-2.5 w-2.5 rounded-full ${
-              voiceStatus === 'connected'
-                ? 'bg-emerald-400 animate-pulse'
-                : voiceStatus === 'connecting'
-                ? 'bg-amber-400 animate-pulse'
-                : peerInVoice
-                ? 'bg-blue-400 animate-pulse'
-                : 'bg-zinc-600'
-            }`}
+            className={`h-2.5 w-2.5 rounded-full ${getVoiceDotClass(voiceStatus, peerInVoice)}`}
           />
           <div>
             <h3 className="text-sm font-semibold text-white">Voice Call</h3>

@@ -38,7 +38,10 @@ export function getSupabaseAdmin() {
  * (no persistent WebSocket needed inside Vercel Serverless Functions).
  */
 export async function broadcastRoomEvent(roomCode, event, payload) {
-  const url = process.env.SUPABASE_URL?.replace(/\/+$/, '');
+  let url = process.env.SUPABASE_URL || '';
+  while (url.endsWith('/')) {
+    url = url.slice(0, -1);
+  }
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !serviceKey) return;
 
@@ -67,7 +70,8 @@ export async function broadcastRoomEvent(roomCode, event, payload) {
 
   if (!res.ok) {
     const body = await res.text().catch(() => '');
-    console.error(`[Supabase Broadcast] Failed (${res.status}): ${body}`);
+    const safeBody = body.replaceAll(/[\r\n\x00-\x1f\x7f]/g, ' ').slice(0, 300);
+    console.error('[Supabase Broadcast] Failed:', res.status, safeBody);
   }
 }
 
@@ -323,83 +327,30 @@ export class SupabaseRoomService {
     };
   }
 
-  async consumeMovieQuota(userId, watchKey, deviceContext = {}, userEmail = '') {
-    const check = await this.assertQuotaAvailable(
-      userId,
-      deviceContext,
-      watchKey,
-      userEmail
-    );
-    if (!check.ok) return check;
-    if (check.alreadyCounted) {
-      return { ok: true, usage: check.usage };
-    }
-
-    const { summary, useType } = check;
-    const { monthKey, userRow, deviceRows, creditsRow } = summary;
-    const nowIso = new Date().toISOString();
-
-    const nextUserKeys = Array.isArray(userRow?.watched_keys)
-      ? [...userRow.watched_keys, watchKey]
-      : [watchKey];
-
-    // Paid credit or Unlimited Pass: record watchKey in user history & deduct 1 paid credit if applicable
-    if (useType === 'paid_credit' || useType === 'unlimited') {
-      if (useType === 'paid_credit') {
-        const nextCredits = Math.max(0, (creditsRow?.extra_credits || 0) - 1);
-        const { error: cErr } = await this.db
-          .from('cinesync_user_credits')
-          .update({ extra_credits: nextCredits, updated_at: nowIso })
-          .eq('user_id', userId);
-        if (cErr) throw cErr;
-      }
-
-      if (userRow) {
-        const { error } = await this.db
-          .from('cinesync_monthly_usage')
-          .update({ watched_keys: nextUserKeys, updated_at: nowIso })
-          .eq('user_id', userId)
-          .eq('month_key', monthKey);
-        if (error) throw error;
-      } else {
-        const { error } = await this.db.from('cinesync_monthly_usage').insert({
-          user_id: userId,
-          month_key: monthKey,
-          movies_used: 0,
-          watched_keys: nextUserKeys,
-          updated_at: nowIso,
-        });
-        if (error) throw error;
-      }
-
-      const updatedSummary = await this.getMonthlyUsage(userId, deviceContext, userEmail);
-      return { ok: true, usage: this.formatUsagePublic(updatedSummary) };
-    }
-
-    const nextUserUsed = (userRow?.movies_used || 0) + 1;
-
+  async upsertMonthlyUsage(userId, monthKey, userRow, { moviesUsed, watchedKeys, nowIso }) {
     if (userRow) {
+      const payload = { watched_keys: watchedKeys, updated_at: nowIso };
+      if (moviesUsed !== undefined) payload.movies_used = moviesUsed;
       const { error } = await this.db
         .from('cinesync_monthly_usage')
-        .update({
-          movies_used: nextUserUsed,
-          watched_keys: nextUserKeys,
-          updated_at: nowIso,
-        })
+        .update(payload)
         .eq('user_id', userId)
         .eq('month_key', monthKey);
       if (error) throw error;
-    } else {
-      const { error } = await this.db.from('cinesync_monthly_usage').insert({
-        user_id: userId,
-        month_key: monthKey,
-        movies_used: nextUserUsed,
-        watched_keys: nextUserKeys,
-        updated_at: nowIso,
-      });
-      if (error) throw error;
+      return;
     }
 
+    const { error } = await this.db.from('cinesync_monthly_usage').insert({
+      user_id: userId,
+      month_key: monthKey,
+      movies_used: moviesUsed ?? 0,
+      watched_keys: watchedKeys,
+      updated_at: nowIso,
+    });
+    if (error) throw error;
+  }
+
+  async upsertDeviceUsageRows(deviceRows, deviceContext, { userId, monthKey, watchKey, nowIso }) {
     const { keys: deviceKeys, fingerprintHash, deviceLabel } =
       this.buildDeviceKeys(deviceContext);
     for (const devKey of deviceKeys) {
@@ -443,6 +394,60 @@ export class SupabaseRoomService {
         if (error) throw error;
       }
     }
+  }
+
+  async consumeMovieQuota(userId, watchKey, deviceContext = {}, userEmail = '') {
+    const check = await this.assertQuotaAvailable(
+      userId,
+      deviceContext,
+      watchKey,
+      userEmail
+    );
+    if (!check.ok) return check;
+    if (check.alreadyCounted) {
+      return { ok: true, usage: check.usage };
+    }
+
+    const { summary, useType } = check;
+    const { monthKey, userRow, deviceRows, creditsRow } = summary;
+    const nowIso = new Date().toISOString();
+
+    const nextUserKeys = Array.isArray(userRow?.watched_keys)
+      ? [...userRow.watched_keys, watchKey]
+      : [watchKey];
+
+    // Paid credit or Unlimited Pass: record watchKey in user history & deduct 1 paid credit if applicable
+    if (useType === 'paid_credit' || useType === 'unlimited') {
+      if (useType === 'paid_credit') {
+        const nextCredits = Math.max(0, (creditsRow?.extra_credits || 0) - 1);
+        const { error: cErr } = await this.db
+          .from('cinesync_user_credits')
+          .update({ extra_credits: nextCredits, updated_at: nowIso })
+          .eq('user_id', userId);
+        if (cErr) throw cErr;
+      }
+
+      await this.upsertMonthlyUsage(userId, monthKey, userRow, {
+        watchedKeys: nextUserKeys,
+        nowIso,
+      });
+
+      const updatedSummary = await this.getMonthlyUsage(userId, deviceContext, userEmail);
+      return { ok: true, usage: this.formatUsagePublic(updatedSummary) };
+    }
+
+    const nextUserUsed = (userRow?.movies_used || 0) + 1;
+    await this.upsertMonthlyUsage(userId, monthKey, userRow, {
+      moviesUsed: nextUserUsed,
+      watchedKeys: nextUserKeys,
+      nowIso,
+    });
+    await this.upsertDeviceUsageRows(deviceRows, deviceContext, {
+      userId,
+      monthKey,
+      watchKey,
+      nowIso,
+    });
 
     const updatedSummary = await this.getMonthlyUsage(userId, deviceContext);
     return { ok: true, usage: this.formatUsagePublic(updatedSummary) };
@@ -722,8 +727,8 @@ export class SupabaseRoomService {
       bundle.roomRow.settings?.maxParticipants ||
       ROOM_CONSTRAINTS.DEFAULT_MAX_PARTICIPANTS;
     if (bundle.participants.length >= maxParticipants) {
-      const guest = bundle.participants.find((p) => p.role === ROLES.GUEST && !p.online);
-      if (guest) {
+      const hasOfflineGuest = bundle.participants.some((p) => p.role === ROLES.GUEST && !p.online);
+      if (hasOfflineGuest) {
         return {
           error:
             'A guest is temporarily reconnecting. Please wait or ask the host to remove the previous session.',
@@ -872,6 +877,19 @@ export class SupabaseRoomService {
     return { bundle, participant };
   }
 
+  async applyHostRoomSettings(code, roomSettings, updates) {
+    const nextSettings = { ...roomSettings };
+    if (updates.movieTitle !== undefined) nextSettings.movieTitle = updates.movieTitle;
+    if (updates.movieDuration !== undefined) nextSettings.movieDuration = updates.movieDuration;
+    if (updates.movieReady !== undefined) nextSettings.movieReady = updates.movieReady;
+
+    const { error } = await this.db
+      .from('cinesync_rooms')
+      .update({ settings: nextSettings, updated_at: new Date().toISOString() })
+      .eq('code', code);
+    if (error) throw error;
+  }
+
   async updateStreamState(code, participantToken, updates, options = {}) {
     const auth = await this.authorizeParticipant(code, participantToken);
     if (auth.error) return auth;
@@ -910,17 +928,8 @@ export class SupabaseRoomService {
       if (error) throw error;
     }
 
-    let nextSettings = { ...bundle.roomRow.settings };
     if (participant.role === ROLES.HOST) {
-      if (updates.movieTitle !== undefined) nextSettings.movieTitle = updates.movieTitle;
-      if (updates.movieDuration !== undefined) nextSettings.movieDuration = updates.movieDuration;
-      if (updates.movieReady !== undefined) nextSettings.movieReady = updates.movieReady;
-
-      const { error } = await this.db
-        .from('cinesync_rooms')
-        .update({ settings: nextSettings, updated_at: new Date().toISOString() })
-        .eq('code', code);
-      if (error) throw error;
+      await this.applyHostRoomSettings(code, bundle.roomRow.settings, updates);
     }
 
     const refreshed = await this.getFullRoom(code);
@@ -976,7 +985,7 @@ export class SupabaseRoomService {
       return { error: 'Host has restricted playback controls.', status: 403 };
     }
 
-    const pb = { ...(bundle.roomRow.playback || {}) };
+    const pb = { ...bundle.roomRow.playback };
     const recentCommandIds = Array.isArray(pb.recentCommandIds)
       ? [...pb.recentCommandIds]
       : [];
@@ -1001,13 +1010,15 @@ export class SupabaseRoomService {
       if (recentCommandIds.length > 25) recentCommandIds.shift();
     }
 
+    let isPlaying = Boolean(pb.isPlaying);
+    if (command === 'play') {
+      isPlaying = true;
+    } else if (command === 'pause') {
+      isPlaying = false;
+    }
+
     const nextPlayback = {
-      isPlaying:
-        command === 'play'
-          ? true
-          : command === 'pause'
-          ? false
-          : Boolean(pb.isPlaying),
+      isPlaying,
       currentTime: clampedTime,
       playbackRate:
         payload.playbackRate !== undefined

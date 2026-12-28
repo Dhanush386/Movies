@@ -45,7 +45,7 @@ export function connectSocket() {
 }
 
 export function disconnectSocket() {
-  if (transportInstance && transportInstance.connected) {
+  if (transportInstance?.connected) {
     transportInstance.disconnect();
   }
 }
@@ -65,7 +65,7 @@ export function emitWithAck(event, payload, timeoutMs = 10000) {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      if (response && response.ok === false) {
+      if (response?.ok === false) {
         const err = new Error(response.error || 'Request failed.');
         err.code = response.code;
         reject(err);
@@ -77,8 +77,12 @@ export function emitWithAck(event, payload, timeoutMs = 10000) {
 }
 
 export async function fetchRoomStatus(roomCode) {
+  const safeCode = String(roomCode || '').trim();
+  if (!/^[A-Za-z0-9_-]{1,32}$/.test(safeCode)) {
+    return { ok: false, status: 400, data: { error: 'Invalid room code.' } };
+  }
   const base = getServerBaseUrl();
-  const res = await fetch(`${base}/api/rooms/${encodeURIComponent(roomCode)}/status`);
+  const res = await fetch(`${base}/api/rooms/${encodeURIComponent(safeCode)}/status`);
   const data = await res.json().catch(() => ({}));
   return { ok: res.ok, status: res.status, data };
 }

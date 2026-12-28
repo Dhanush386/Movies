@@ -46,7 +46,7 @@ export function CreateRoomPage() {
     const sessionId = searchParams.get('session_id');
     if (!authEnabled || status !== 'success' || !sessionId) return;
 
-    (async () => {
+    void (async () => {
       try {
         const supabase = getSupabaseClient();
         const token = (await supabase?.auth.getSession())?.data?.session?.access_token;
@@ -171,13 +171,12 @@ export function CreateRoomPage() {
 
               <form onSubmit={handleSubmit} className="space-y-5">
                 {paymentNotice && (
-                  <div
-                    role="status"
+                  <output
                     className="flex items-start gap-2.5 rounded-xl border border-emerald-600/25 bg-emerald-50 p-3.5 text-sm text-emerald-900"
                   >
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
                     <span>{paymentNotice}</span>
-                  </div>
+                  </output>
                 )}
 
                 {authEnabled && (
@@ -205,7 +204,6 @@ export function CreateRoomPage() {
                       if (error) setError('');
                     }}
                     placeholder="e.g. Alex"
-                    autoFocus
                     className="w-full rounded-xl border border-black/15 bg-white px-4 py-3 text-base text-[#0b0c0e] placeholder-[#5d6470]/60 focus:border-[#1f2de6] focus:outline-none focus:ring-2 focus:ring-[#1f2de6]/20"
                   />
                 </div>
@@ -311,7 +309,7 @@ export function CreateRoomPage() {
             <TiltPanel3D>
               <div className="glass-card p-6 sm:p-8">
               <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-600/25 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800">
-                <span className="h-2 w-2 rounded-full bg-emerald-600" />
+                <span className="h-2 w-2 rounded-full bg-emerald-600" />{' '}
                 Private Room Ready
               </div>
 

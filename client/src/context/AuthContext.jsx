@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { QUOTA_LIMITS } from '@shared/events';
 import {
   getSupabaseClient,
@@ -142,8 +142,7 @@ export function AuthProvider({ children }) {
     if (!supabase) {
       throw new Error('Authentication requires Supabase configuration.');
     }
-    const safeRedirect =
-      redirectPath && redirectPath.startsWith('/') ? redirectPath : '/create';
+    const safeRedirect = redirectPath?.startsWith('/') ? redirectPath : '/create';
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
@@ -163,23 +162,26 @@ export function AuthProvider({ children }) {
     setUser(null);
   }, []);
 
+  const contextValue = useMemo(
+    () => ({
+      authEnabled,
+      user,
+      session,
+      loading,
+      usage,
+      usageLoading,
+      fetchUsage,
+      updateUsage: setUsage,
+      signIn,
+      signUp,
+      signInWithGoogle,
+      signOut,
+    }),
+    [authEnabled, user, session, loading, usage, usageLoading, fetchUsage, signIn, signUp, signInWithGoogle, signOut]
+  );
+
   return (
-    <AuthContext.Provider
-      value={{
-        authEnabled,
-        user,
-        session,
-        loading,
-        usage,
-        usageLoading,
-        fetchUsage,
-        updateUsage: setUsage,
-        signIn,
-        signUp,
-        signInWithGoogle,
-        signOut,
-      }}
-    >
+    <AuthContext.Provider value={contextValue}>
       {children}
     </AuthContext.Provider>
   );

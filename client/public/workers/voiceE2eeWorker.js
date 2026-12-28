@@ -10,13 +10,13 @@ const HEADER_LENGTH = MAGIC.length + IV_LENGTH;
 const encoder = new TextEncoder();
 
 function base64UrlToBytes(str) {
-  const normalized = str.replace(/-/g, '+').replace(/_/g, '/');
+  const normalized = str.replaceAll('-', '+').replaceAll('_', '/');
   const padLen = (4 - (normalized.length % 4)) % 4;
   const padded = normalized + '='.repeat(padLen);
   const binary = atob(padded);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) {
-    bytes[i] = binary.charCodeAt(i);
+    bytes[i] = binary.codePointAt(i);
   }
   return bytes;
 }

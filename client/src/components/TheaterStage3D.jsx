@@ -34,8 +34,7 @@ export function TheaterStage3D({ videoRef, isPlaying }) {
 
     const reducedMotion =
       typeof window !== 'undefined' &&
-      window.matchMedia &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
 
     let renderer = null;
     let scene = null;
@@ -284,7 +283,7 @@ export function TheaterStage3D({ videoRef, isPlaying }) {
         disposables.forEach((d) => d?.dispose?.());
         renderer?.dispose?.();
         if (renderer?.domElement?.parentNode === container) {
-          container.removeChild(renderer.domElement);
+          renderer.domElement.remove();
         }
       };
     } catch {

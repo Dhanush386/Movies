@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { SOCKET_EVENTS } from '@shared/events';
 import { connectSocket, emitWithAck, getSocket } from '../services/socket';
 import {
@@ -102,9 +102,9 @@ export function WatchPartyProvider({ children }) {
         // Re-decrypt any pending messages that arrived before the key
         setChatMessages((prev) => {
           if (!prev.length) return prev;
-          Promise.all(prev.map((m) => decryptMessageObject(m, imported, code))).then((next) => {
-            setChatMessages(next);
-          });
+          void Promise.all(prev.map((m) => decryptMessageObject(m, imported, code)))
+            .then(setChatMessages)
+            .catch(() => {});
           return prev;
         });
         return true;
@@ -138,6 +138,31 @@ export function WatchPartyProvider({ children }) {
     }
   }, []);
 
+  const syncChatAfterRejoin = useCallback(
+    async (rejoinedRoom) => {
+      const existingKey = loadRoomKey(rejoinedRoom.code);
+      if (existingKey) {
+        await activateRoomKey(rejoinedRoom.code, existingKey);
+        const decrypted = await Promise.all(
+          (rejoinedRoom.chatHistory || []).map((m) =>
+            decryptMessageObject(m, cryptoKeyRef.current, rejoinedRoom.code)
+          )
+        );
+        setChatMessages(decrypted);
+        return;
+      }
+
+      const fallback = await Promise.all(
+        (rejoinedRoom.chatHistory || []).map((m) =>
+          decryptMessageObject(m, null, rejoinedRoom.code)
+        )
+      );
+      setChatMessages(fallback);
+      await requestRoomKeyViaEcdh();
+    },
+    [activateRoomKey, decryptMessageObject, requestRoomKeyViaEcdh]
+  );
+
   useEffect(() => {
     const socket = connectSocket();
 
@@ -160,23 +185,7 @@ export function WatchPartyProvider({ children }) {
               setParticipant(res.participant);
               setIceServers(res.iceServers || []);
               setPlaybackState(res.room.playback || null);
-              const existingKey = loadRoomKey(res.room.code);
-              if (existingKey) {
-                activateRoomKey(res.room.code, existingKey).then(() => {
-                  Promise.all(
-                    (res.room.chatHistory || []).map((m) =>
-                      decryptMessageObject(m, cryptoKeyRef.current, res.room.code)
-                    )
-                  ).then(setChatMessages);
-                });
-              } else {
-                Promise.all(
-                  (res.room.chatHistory || []).map((m) =>
-                    decryptMessageObject(m, null, res.room.code)
-                  )
-                ).then(setChatMessages);
-                requestRoomKeyViaEcdh();
-              }
+              void syncChatAfterRejoin(res.room).catch(() => {});
             } else if (res?.code === 'ROOM_NOT_FOUND' || res?.code === 'UNAUTHORIZED') {
               clearSavedSession();
             }
@@ -236,13 +245,15 @@ export function WatchPartyProvider({ children }) {
       setRoom((prev) => (prev ? { ...prev, settings } : prev));
     };
 
+    const appendUniqueMessage = (prev, decMsg) =>
+      prev.some((m) => m.id === decMsg.id) ? prev : [...prev, decMsg];
+
     const handleChatReceive = (message) => {
-      decryptMessageObject(message).then((decMsg) => {
-        setChatMessages((prev) => {
-          if (prev.some((m) => m.id === decMsg.id)) return prev;
-          return [...prev, decMsg];
-        });
-      });
+      void decryptMessageObject(message)
+        .then((decMsg) => {
+          setChatMessages((prev) => appendUniqueMessage(prev, decMsg));
+        })
+        .catch(() => {});
     };
 
     const handleE2eeKeyRequest = async (payload = {}) => {
@@ -577,36 +588,64 @@ export function WatchPartyProvider({ children }) {
     setKickedReason(null);
   }, []);
 
+  const contextValue = useMemo(
+    () => ({
+      socket: getSocket(),
+      socketConnected,
+      room,
+      participant,
+      iceServers,
+      chatMessages,
+      chatSeenByPeer,
+      roomKeyBase64,
+      roomKeyFingerprint,
+      e2eeReady,
+      playbackState,
+      roomError,
+      roomClosedReason,
+      kickedReason,
+      createRoom,
+      joinRoom,
+      rejoinIfSaved,
+      leaveRoom,
+      closeRoom,
+      kickGuest,
+      updateSettings,
+      sendChatMessage,
+      markChatSeen,
+      clearError,
+      clearEndNotices,
+    }),
+    [
+      socketConnected,
+      room,
+      participant,
+      iceServers,
+      chatMessages,
+      chatSeenByPeer,
+      roomKeyBase64,
+      roomKeyFingerprint,
+      e2eeReady,
+      playbackState,
+      roomError,
+      roomClosedReason,
+      kickedReason,
+      createRoom,
+      joinRoom,
+      rejoinIfSaved,
+      leaveRoom,
+      closeRoom,
+      kickGuest,
+      updateSettings,
+      sendChatMessage,
+      markChatSeen,
+      clearError,
+      clearEndNotices,
+    ]
+  );
+
   return (
-    <WatchPartyContext.Provider
-      value={{
-        socket: getSocket(),
-        socketConnected,
-        room,
-        participant,
-        iceServers,
-        chatMessages,
-        chatSeenByPeer,
-        roomKeyBase64,
-        roomKeyFingerprint,
-        e2eeReady,
-        playbackState,
-        roomError,
-        roomClosedReason,
-        kickedReason,
-        createRoom,
-        joinRoom,
-        rejoinIfSaved,
-        leaveRoom,
-        closeRoom,
-        kickGuest,
-        updateSettings,
-        sendChatMessage,
-        markChatSeen,
-        clearError,
-        clearEndNotices,
-      }}
-    >
+    <WatchPartyContext.Provider value={contextValue}>
       {children}
     </WatchPartyContext.Provider>
   );

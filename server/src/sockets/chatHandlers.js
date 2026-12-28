@@ -2,7 +2,8 @@ import { SOCKET_EVENTS } from '../../../shared/events.js';
 import { validateChatMessage } from '../utils/validation.js';
 
 export function registerChatHandlers(io, socket, roomManager, rateLimiter) {
-  socket.on(SOCKET_EVENTS.CHAT_SEND, (payload = {}, ack) => {
+  socket.on(SOCKET_EVENTS.CHAT_SEND, (payload, ack) => {
+    const safePayload = payload || {};
     if (!rateLimiter.allow(`chat:${socket.id}`, 10, 10_000)) {
       const msg = 'You are sending messages too quickly. Please wait a few seconds.';
       socket.emit(SOCKET_EVENTS.ROOM_ERROR, { message: msg, code: 'RATE_LIMITED' });
@@ -10,7 +11,7 @@ export function registerChatHandlers(io, socket, roomManager, rateLimiter) {
       return;
     }
 
-    const validation = validateChatMessage(payload.text);
+    const validation = validateChatMessage(safePayload.text);
     if (!validation.valid) {
       socket.emit(SOCKET_EVENTS.ROOM_ERROR, {
         message: validation.error,
