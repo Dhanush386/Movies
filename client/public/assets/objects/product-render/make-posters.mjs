@@ -72,10 +72,21 @@ if (bad || opt('check')) process.exit(bad ? 1 : 0);
 
 // 2. the posters and stills, in a headless Chrome
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.css': 'text/css' };
+const safeRoot = path.resolve(root) + path.sep;
 const server = http.createServer((req, res) => {
-  const p = path.join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
-  if (!p.startsWith(root) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { res.writeHead(404); res.end(); return; }
-  res.writeHead(200, { 'content-type': MIME[path.extname(p)] || 'application/octet-stream', 'cache-control': 'no-store' });
+  let decoded;
+  try {
+    decoded = decodeURIComponent(new URL(req.url || '/', 'http://127.0.0.1').pathname);
+  } catch { res.writeHead(400); res.end(); return; }
+  if (decoded.includes('\0') || decoded.split(/[\\/]/).includes('..')) { res.writeHead(404); res.end(); return; }
+  const candidate = path.resolve(root, `.${decoded}`);
+  if (!candidate.startsWith(safeRoot)) { res.writeHead(404); res.end(); return; }
+  let p;
+  try {
+    p = fs.realpathSync(candidate);
+    if (!p.startsWith(safeRoot) || !fs.statSync(p).isFile()) { res.writeHead(404); res.end(); return; }
+  } catch { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { 'content-type': MIME[path.extname(p).toLowerCase()] || 'application/octet-stream', 'cache-control': 'no-store' });
   fs.createReadStream(p).pipe(res);
 });
 let port = +opt('port', 5905);

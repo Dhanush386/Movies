@@ -83,9 +83,46 @@ const kill = () => { if (child.exitCode != null) return; try { execFileSync('tas
 const PORT = +opt('port', 5967);
 if (PORT < 5965 || PORT > 5969) { console.error('check: --port must be 5965-5969'); process.exit(1); }
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp' };
+const SKILL_ROOT = path.resolve(SKILL) + path.sep;
 const srv = http.createServer((req, res) => {
-  const file = path.join(SKILL, decodeURIComponent(new URL(req.url, 'http://x').pathname));
-  if (!file.startsWith(SKILL) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end(); }
+  let decoded;
+  try {
+    decoded = decodeURIComponent(new URL(req.url || '/', 'http://127.0.0.1').pathname);
+  } catch {
+    res.writeHead(400);
+    return res.end();
+  }
+  if (decoded.includes('\0') || decoded.split(/[\\/]/).includes('..')) {
+    res.writeHead(404);
+    return res.end();
+  }
+  const candidate = path.resolve(SKILL, `.${decoded}`);
+  if (!candidate.startsWith(SKILL_ROOT)) {
+    res.writeHead(404);
+    return res.end();
+  }
+  let file;
+  try {
+    file = fs.realpathSync(candidate);
+  } catch {
+    res.writeHead(404);
+    return res.end();
+  }
+  if (!file.startsWith(SKILL_ROOT)) {
+    res.writeHead(404);
+    return res.end();
+  }
+  let stat;
+  try {
+    stat = fs.statSync(file);
+  } catch {
+    res.writeHead(404);
+    return res.end();
+  }
+  if (!stat.isFile()) {
+    res.writeHead(404);
+    return res.end();
+  }
   res.writeHead(200, { 'content-type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'cache-control': 'no-store' });
   fs.createReadStream(file).pipe(res);
 });

@@ -169,11 +169,21 @@ function sheet(rows, gap = 12, bg = [40, 40, 40]) {
 /* ------------------------------------------------------------------ server */
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff', '.txt': 'text/plain' };
 function server(port, root = ROOT) {
+  const safeRoot = path.resolve(root) + path.sep;
   const srv = http.createServer((req, res) => {
-    let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    let p;
+    try {
+      p = decodeURIComponent(new URL(req.url || '/', 'http://127.0.0.1').pathname);
+    } catch { res.writeHead(400); return res.end('bad request'); }
+    if (p.includes('\0') || p.split(/[\\/]/).includes('..')) { res.writeHead(404); return res.end('not found'); }
     if (p.endsWith('/')) p += 'index.html';
-    const file = path.join(root, p);
-    if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end('not found'); }
+    const candidate = path.resolve(root, `.${p}`);
+    if (!candidate.startsWith(safeRoot)) { res.writeHead(404); return res.end('not found'); }
+    let file;
+    try {
+      file = fs.realpathSync(candidate);
+      if (!file.startsWith(safeRoot) || !fs.statSync(file).isFile()) { res.writeHead(404); return res.end('not found'); }
+    } catch { res.writeHead(404); return res.end('not found'); }
     res.writeHead(200, { 'content-type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'cache-control': 'no-store' });
     fs.createReadStream(file).pipe(res);
   });

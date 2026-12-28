@@ -63,12 +63,18 @@ if (!/^https?:\/\//i.test(target)) {
   const MIME = { '.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml',
     '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif', '.gif': 'image/gif', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf',
     '.mp4': 'video/mp4', '.webm': 'video/webm', '.glb': 'model/gltf-binary', '.txt': 'text/plain', '.ico': 'image/x-icon' };
+  const safeRoot = path.resolve(root) + path.sep;
   server = http.createServer((req, res) => {
     try {
-      let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+      let p = decodeURIComponent(new URL(req.url || '/', 'http://127.0.0.1').pathname);
+      if (p.includes('\0') || p.split(/[\\/]/).includes('..')) {
+        res.writeHead(404); res.end('not found'); return;
+      }
       if (p.endsWith('/')) p += 'index.html';
-      const f = path.join(root, p);
-      if (!(f === root || f.startsWith(root + path.sep)) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end('not found'); return; }
+      const candidate = path.resolve(root, `.${p}`);
+      if (!candidate.startsWith(safeRoot)) { res.writeHead(404); res.end('not found'); return; }
+      const f = fs.realpathSync(candidate);
+      if (!f.startsWith(safeRoot) || !fs.statSync(f).isFile()) { res.writeHead(404); res.end('not found'); return; }
       res.writeHead(200, { 'Content-Type': MIME[path.extname(f).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store' });
       res.end(fs.readFileSync(f));
     } catch { res.writeHead(404); res.end('not found'); }
