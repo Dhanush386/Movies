@@ -232,9 +232,13 @@ export class SupabaseRealtimeAdapter {
     return { ok: true, ...data };
   }
 
-  async apiGet(path) {
+  async apiGetPlaybackSync(roomCode, participantToken) {
     const authHeaders = await this.getAuthAndDeviceHeaders();
-    const res = await fetch(this.buildSafeApiUrl(path), {
+    const params = new URLSearchParams({
+      roomCode: String(roomCode),
+      participantToken: String(participantToken),
+    });
+    const res = await fetch(`${this.apiBaseUrl}/api/playback/sync?${params.toString()}`, {
       headers: authHeaders,
     });
     const data = await res.json().catch(() => ({}));
@@ -281,11 +285,7 @@ export class SupabaseRealtimeAdapter {
 
     if (event === SOCKET_EVENTS.PLAYBACK_SYNC) {
       if (!this.roomCode || !this.participantToken) return { ok: false };
-      const res = await this.apiGet(
-        `/api/playback/sync?roomCode=${encodeURIComponent(
-          this.roomCode
-        )}&participantToken=${encodeURIComponent(this.participantToken)}`
-      );
+      const res = await this.apiGetPlaybackSync(this.roomCode, this.participantToken);
       if (res.ok && res.playback) {
         this.dispatch(SOCKET_EVENTS.PLAYBACK_SYNC, res.playback);
       }
